@@ -1,0 +1,53 @@
+.play {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.play__window {
+  grid-column: 2;
+}
+
+.play__controls {
+  grid-column: 3;
+  width: min(100%, 280px);
+}
+
+.play__window .win__title h1 {
+  font-size: 12px;
+}
+
+.play__body {
+  padding: 10px;
+  background: var(--silver);
+}
+
+.hud__center {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  justify-content: center;
+}
+
+.stage canvas {
+  display: block;
+  background: #f4f7fb;
+}
+
+@media (max-width: 860px) {
+  .play {
+    grid-template-columns: 1fr;
+  }
+
+  .play__window,
+  .play__controls {
+    grid-column: 1;
+    width: auto;
+  }
+}

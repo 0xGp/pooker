@@ -1,0 +1,24 @@
+{
+  "name": "@skill-arena/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure deterministic game logic and replay verification shared by client and server.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./fixtures/tetris-vectors.json": "./fixtures/tetris-vectors.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "gen:vectors": "tsx scripts/gen-vectors.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vitest": "5.0.5"
+  }
+}

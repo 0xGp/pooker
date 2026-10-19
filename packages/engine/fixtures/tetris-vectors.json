@@ -1,0 +1,222 @@
+{
+  "engineVersion": 1,
+  "ruleset": "tetris-v1",
+  "vectors": [
+    {
+      "spec": {
+        "seed": "0000000000000000000000000000000000000000000000000000000000000000",
+        "player": "random",
+        "script": "zero",
+        "actionPercent": 12
+      },
+      "expected": {
+        "prngFirst8": [
+          808754475,
+          4216505632,
+          947923937,
+          2491578854,
+          3964400089,
+          2091952393,
+          4208506024,
+          1017427976
+        ],
+        "score": 428,
+        "lines": 0,
+        "pieces": 23,
+        "ticks": 1922,
+        "endReason": "block-out",
+        "hash": "8dbba465",
+        "eventCount": 248
+      }
+    },
+    {
+      "spec": {
+        "seed": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "player": "random",
+        "script": "ones",
+        "actionPercent": 60
+      },
+      "expected": {
+        "prngFirst8": [
+          2089927686,
+          2053306979,
+          3058727884,
+          117756824,
+          2574100927,
+          1659126310,
+          3028377073,
+          762330931
+        ],
+        "score": 282,
+        "lines": 0,
+        "pieces": 14,
+        "ticks": 280,
+        "endReason": "block-out",
+        "hash": "37c60512",
+        "eventCount": 172
+      }
+    },
+    {
+      "spec": {
+        "seed": "5dd5c915f8527a25f4b6462918477ce0be404cd10e34391e5b9b6f1a303e1ca1",
+        "player": "random",
+        "script": "calm",
+        "actionPercent": 4
+      },
+      "expected": {
+        "prngFirst8": [
+          1398442927,
+          103063462,
+          790344190,
+          204280823,
+          2063745927,
+          4078450365,
+          285112913,
+          1366899993
+        ],
+        "score": 297,
+        "lines": 0,
+        "pieces": 23,
+        "ticks": 2456,
+        "endReason": "block-out",
+        "hash": "22b745af",
+        "eventCount": 85
+      }
+    },
+    {
+      "spec": {
+        "seed": "0000000000000000000000000000000000000000000000000000000000000000",
+        "player": "planner",
+        "script": "planner-zero",
+        "actionPercent": 0
+      },
+      "expected": {
+        "prngFirst8": [
+          808754475,
+          4216505632,
+          947923937,
+          2491578854,
+          3964400089,
+          2091952393,
+          4208506024,
+          1017427976
+        ],
+        "score": 93609,
+        "lines": 112,
+        "pieces": 300,
+        "ticks": 7200,
+        "endReason": "time",
+        "hash": "6b80af6f",
+        "eventCount": 2663
+      }
+    },
+    {
+      "spec": {
+        "seed": "a9f9155c5150390e720b29a361e8ec0b36b84122d3c7e9f6d99a91ec04703db6",
+        "player": "planner",
+        "script": "planner-a",
+        "actionPercent": 0
+      },
+      "expected": {
+        "prngFirst8": [
+          1211101135,
+          2341150151,
+          843578302,
+          3982908261,
+          2795225973,
+          3925266817,
+          2457585893,
+          3543519765
+        ],
+        "score": 113137,
+        "lines": 121,
+        "pieces": 312,
+        "ticks": 7200,
+        "endReason": "time",
+        "hash": "83220fb8",
+        "eventCount": 2753
+      }
+    },
+    {
+      "spec": {
+        "seed": "da8f8a954587112444150ff50a7e14b39067755a9558eade892422d6f92d6287",
+        "player": "planner",
+        "script": "planner-b",
+        "actionPercent": 0
+      },
+      "expected": {
+        "prngFirst8": [
+          259693879,
+          4079823939,
+          2498865832,
+          4160462502,
+          3015015255,
+          627245020,
+          3641200496,
+          488800253
+        ],
+        "score": 101710,
+        "lines": 118,
+        "pieces": 318,
+        "ticks": 7200,
+        "endReason": "time",
+        "hash": "db5eafd3",
+        "eventCount": 2908
+      }
+    },
+    {
+      "spec": {
+        "seed": "3e80ecd438cb8b915fd596b613605bb0b131cf67e645a82fe6a1527999a83749",
+        "player": "planner",
+        "script": "planner-c",
+        "actionPercent": 0
+      },
+      "expected": {
+        "prngFirst8": [
+          896549775,
+          2297064067,
+          1646914193,
+          3984513621,
+          3576425783,
+          4290694809,
+          932425357,
+          2837096609
+        ],
+        "score": 111621,
+        "lines": 121,
+        "pieces": 309,
+        "ticks": 7200,
+        "endReason": "time",
+        "hash": "7bf26013",
+        "eventCount": 2759
+      }
+    },
+    {
+      "spec": {
+        "seed": "b7e1b2f0c654e2b66e4a6b136c3fcb21e874c7b1001d0b9076660a4e986f70aa",
+        "player": "planner",
+        "script": "planner-daily",
+        "actionPercent": 0
+      },
+      "expected": {
+        "prngFirst8": [
+          3547717472,
+          2856019913,
+          3462179284,
+          2966576413,
+          1593674647,
+          1404691281,
+          3454461743,
+          365797007
+        ],
+        "score": 118853,
+        "lines": 125,
+        "pieces": 320,
+        "ticks": 7200,
+        "endReason": "time",
+        "hash": "46b1bfe6",
+        "eventCount": 2908
+      }
+    }
+  ]
+}

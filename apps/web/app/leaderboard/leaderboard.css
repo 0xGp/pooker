@@ -1,0 +1,23 @@
+.lb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--silver-mid);
+  background: var(--silver);
+}
+
+.lb-tab.is-active {
+  background: linear-gradient(#cfd5dc, #e4e8ed);
+  box-shadow:
+    inset 1px 1px 0 #a7b0bb,
+    inset -1px -1px 0 var(--white);
+}
+
+.lb-gap {
+  margin: 0;
+  padding: 6px 10px;
+  border-bottom: 1px solid #e3d77a;
+  background: var(--highlight);
+  font-size: 12px;
+}

@@ -1,0 +1,10 @@
+@import "../play-chrome.css";
+@import "../blockfall/blockfall.css";
+
+.paddle__meta {
+  display: flex;
+  justify-content: space-between;
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}

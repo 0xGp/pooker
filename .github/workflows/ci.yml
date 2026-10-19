@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  js:
+    name: Lint, typecheck, engine tests, web build, browser determinism
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm --filter @skill-arena/engine test
+      # Build first so Next.js generates next-env.d.ts and route types before typechecking.
+      - run: pnpm --filter @skill-arena/web build
+      - run: pnpm typecheck
+      - run: pnpm --filter @skill-arena/web exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm test:e2e

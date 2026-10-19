@@ -1,0 +1,211 @@
+.paid-gate {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.paid-gate .win__body,
+.vaults .win__body {
+  display: grid;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.paid-gate p,
+.vaults p {
+  margin: 0;
+}
+
+.paid-gate__error {
+  padding: 4px 6px;
+  border: 1px solid #d08a83;
+  background: #fdecea;
+  color: #7a1d14;
+  overflow-wrap: anywhere;
+}
+
+.vault-notice {
+  padding: 4px 6px;
+  border: 1px solid #7fa6dc;
+  background: #eaf2fd;
+}
+
+.vault-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.vault-stats div {
+  padding: 6px 8px;
+  border: 1px solid var(--silver-mid);
+  background: var(--silver);
+}
+
+.vault-stats dt {
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.vault-stats dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.paid-rules {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.paid-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paid-steps li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  color: var(--ink-soft);
+}
+
+.paid-steps li.is-current {
+  border-color: var(--blue-light);
+  background: var(--sky);
+  color: var(--ink);
+  font-weight: bold;
+}
+
+.paid-steps li.is-done {
+  color: var(--ink);
+}
+
+.paid-steps__mark {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  background: var(--white);
+  font-size: 11px;
+}
+
+.paid-gate__action {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.paid-gate__wallet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.vaults {
+  display: grid;
+  gap: 12px;
+}
+
+.vault-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.vault-card__head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.vault-card__pool {
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.vault-card__prizes {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.vault-card__prizes li,
+.vault-winners li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.vault-card__you {
+  padding: 3px 6px;
+  border: 1px solid #e3d77a;
+  background: var(--highlight);
+}
+
+.vault-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vault-standings {
+  display: grid;
+  gap: 6px;
+}
+
+.vault-standings__note {
+  padding: 4px 0;
+}
+
+.vault-seed {
+  overflow-wrap: anywhere;
+  font-size: 10px;
+}
+
+.vault-winners {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vault-table td {
+  vertical-align: top;
+}
+
+.vault-table__day {
+  white-space: nowrap;
+}
+
+.vault-table__you {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.vault-table__detail td {
+  background: var(--white);
+}
+
+@media (max-width: 560px) {
+  .vault-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

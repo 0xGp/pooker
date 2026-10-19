@@ -1,0 +1,64 @@
+@import "../play-chrome.css";
+@import "../blockfall/blockfall.css";
+
+.sudoku-grid {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  width: 396px;
+  max-width: calc(100vw - 48px);
+  border: 2px solid var(--blue-dark);
+  background: var(--white);
+}
+
+.sudoku-cell {
+  aspect-ratio: 1;
+  border: 1px solid #d5deea;
+  background: var(--white);
+  color: var(--ink);
+  font: bold 16px var(--font-ui);
+  cursor: pointer;
+}
+
+.sudoku-cell--edge-r {
+  border-right: 2px solid var(--blue-dark);
+}
+
+.sudoku-cell--edge-b {
+  border-bottom: 2px solid var(--blue-dark);
+}
+
+.sudoku-cell.is-given {
+  background: #e7eef8;
+  color: #174593;
+  cursor: default;
+}
+
+.sudoku-cell.is-peer {
+  background: #f7f9fc;
+}
+
+.sudoku-cell.is-same {
+  background: #fff6e8;
+}
+
+.sudoku-cell.is-selected {
+  outline: 2px solid var(--orange);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.sudoku-cell.is-wrong {
+  color: #9e1c13;
+  background: #fdecea;
+}
+
+.sudoku-cell:focus-visible {
+  outline: 2px solid var(--blue-dark);
+  outline-offset: -2px;
+}
+
+.sudoku__note {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}

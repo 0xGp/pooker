@@ -1,0 +1,147 @@
+.lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.lobby__main,
+.lobby__side {
+  display: grid;
+  gap: 16px;
+}
+
+.featured__grid {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+}
+
+.featured__art {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border: 1px solid;
+  border-color: #8a96a6 var(--white) var(--white) #8a96a6;
+  background: var(--sky);
+}
+
+.featured__name {
+  margin-bottom: 8px;
+  color: var(--blue-dark);
+  font-family: var(--font-pixel);
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.featured__pitch {
+  max-width: 52ch;
+}
+
+.featured__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+
+.featured__meta div {
+  display: flex;
+  gap: 4px;
+}
+
+.featured__meta dt {
+  color: var(--ink-soft);
+}
+
+.featured__meta dd {
+  margin: 0;
+  font-weight: bold;
+}
+
+.featured__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.game-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.game-tile__body {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 4px 10px;
+  align-items: start;
+}
+
+.game-tile__name {
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--blue-dark);
+}
+
+.game-tile__desc {
+  grid-column: 1 / -1;
+  margin: 6px 0 10px;
+  font-size: 12px;
+}
+
+.game-tile__status {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.game-tile__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  grid-column: 1 / -1;
+}
+
+.tournament-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+}
+
+.tournament-note ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.tournament-note li + li {
+  margin-top: 4px;
+}
+
+.fair-play__link {
+  margin: 10px 0 0;
+}
+
+@media (max-width: 900px) {
+  .lobby {
+    grid-template-columns: 1fr;
+  }
+
+  .game-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .featured__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tournament-note {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,1022 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-18T16:31:18.900Z",
+  "title": "Design System: Skill Arena",
+  "extensions": {
+    "colorMeta": {
+      "sky": {
+        "role": "secondary",
+        "displayName": "Pale Sky",
+        "canonical": "#cfe3f7",
+        "oklch": "oklch(90.7% 0.035 248.2)",
+        "tonalRamp": [
+          "#010c19",
+          "#182837",
+          "#364757",
+          "#576879",
+          "#798b9e",
+          "#9db0c3",
+          "#c0d4e7",
+          "#e2f0ff"
+        ]
+      },
+      "sky-deep": {
+        "role": "secondary",
+        "displayName": "Deep Sky",
+        "canonical": "#9fc4ea",
+        "oklch": "oklch(80.7% 0.067 249.4)",
+        "tonalRamp": [
+          "#000c1c",
+          "#062845",
+          "#274767",
+          "#47698b",
+          "#6a8db1",
+          "#8eb2d7",
+          "#b0d5fc",
+          "#e3f0fe"
+        ]
+      },
+      "blue": {
+        "role": "primary",
+        "displayName": "Luna Blue",
+        "canonical": "#1f5fbf",
+        "oklch": "oklch(50.2% 0.164 259.0)",
+        "tonalRamp": [
+          "#000924",
+          "#002358",
+          "#013f93",
+          "#2262c2",
+          "#4787eb",
+          "#7baffe",
+          "#b7d3fe",
+          "#e6effe"
+        ]
+      },
+      "blue-dark": {
+        "role": "primary",
+        "displayName": "Luna Deep Navy",
+        "canonical": "#123f87",
+        "oklch": "oklch(38.3% 0.130 259.8)",
+        "tonalRamp": [
+          "#000925",
+          "#00225a",
+          "#144189",
+          "#3664b0",
+          "#5888d7",
+          "#7daeff",
+          "#b7d3fe",
+          "#e6effe"
+        ]
+      },
+      "blue-light": {
+        "role": "primary",
+        "displayName": "Luna Light",
+        "canonical": "#4a8ee8",
+        "oklch": "oklch(64.5% 0.152 256.3)",
+        "tonalRamp": [
+          "#000a20",
+          "#012552",
+          "#00428a",
+          "#1f64bb",
+          "#4589e3",
+          "#76b0ff",
+          "#b4d3fe",
+          "#e4f0ff"
+        ]
+      },
+      "link": {
+        "role": "primary",
+        "displayName": "Portal Link Blue",
+        "canonical": "#0b4fb3",
+        "oklch": "oklch(45.4% 0.171 259.6)",
+        "tonalRamp": [
+          "#000924",
+          "#002259",
+          "#003e96",
+          "#2060c6",
+          "#4586ef",
+          "#7daefe",
+          "#b7d3fe",
+          "#e5efff"
+        ]
+      },
+      "silver": {
+        "role": "neutral",
+        "displayName": "Chrome Silver",
+        "canonical": "#e3e7ed",
+        "oklch": "oklch(92.7% 0.009 258.3)",
+        "tonalRamp": [
+          "#090b0f",
+          "#24272b",
+          "#42454a",
+          "#63666b",
+          "#86898f",
+          "#aaaeb4",
+          "#cdd1d7",
+          "#ebeff5"
+        ]
+      },
+      "silver-mid": {
+        "role": "neutral",
+        "displayName": "Chrome Silver Mid",
+        "canonical": "#cdd4dd",
+        "oklch": "oklch(86.7% 0.015 254.6)",
+        "tonalRamp": [
+          "#070b11",
+          "#22272e",
+          "#40464d",
+          "#61676f",
+          "#838a92",
+          "#a8afb7",
+          "#cbd2db",
+          "#e8eff8"
+        ]
+      },
+      "silver-dark": {
+        "role": "neutral",
+        "displayName": "Chrome Silver Dark",
+        "canonical": "#8994a3",
+        "oklch": "oklch(66.3% 0.026 256.1)",
+        "tonalRamp": [
+          "#050b16",
+          "#1e2733",
+          "#3c4653",
+          "#5d6775",
+          "#7f8a99",
+          "#a4afbe",
+          "#c6d2e2",
+          "#e4f0ff"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Bevel Slate",
+        "canonical": "#6c7a8c",
+        "oklch": "oklch(57.4% 0.032 254.8)",
+        "tonalRamp": [
+          "#030b18",
+          "#1c2736",
+          "#394656",
+          "#5a6779",
+          "#7c8b9d",
+          "#a0afc3",
+          "#c3d3e6",
+          "#e5f0fe"
+        ]
+      },
+      "bevel-shade": {
+        "role": "neutral",
+        "displayName": "Bevel Shade",
+        "canonical": "#8a96a6",
+        "oklch": "oklch(66.9% 0.027 255.6)",
+        "tonalRamp": [
+          "#040b17",
+          "#1d2734",
+          "#3b4654",
+          "#5c6776",
+          "#7e8a9a",
+          "#a3afc0",
+          "#c5d2e3",
+          "#e4f0ff"
+        ]
+      },
+      "input-border": {
+        "role": "neutral",
+        "displayName": "Field Frame Blue",
+        "canonical": "#7f9db9",
+        "oklch": "oklch(68.3% 0.053 246.8)",
+        "tonalRamp": [
+          "#000c1b",
+          "#0d283f",
+          "#2d4860",
+          "#4d6983",
+          "#6f8da8",
+          "#93b2ce",
+          "#b6d5f3",
+          "#e2f0fe"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "Window White",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262626",
+          "#454545",
+          "#666666",
+          "#898989",
+          "#aeaeae",
+          "#d1d1d1",
+          "#eeeeee"
+        ]
+      },
+      "field-white": {
+        "role": "neutral",
+        "displayName": "Field White",
+        "canonical": "#f4f7fb",
+        "oklch": "oklch(97.5% 0.006 255.5)",
+        "tonalRamp": [
+          "#090b0e",
+          "#242729",
+          "#434548",
+          "#64666a",
+          "#87898d",
+          "#abaeb2",
+          "#ced1d5",
+          "#eceff3"
+        ]
+      },
+      "zebra": {
+        "role": "neutral",
+        "displayName": "Zebra Blue-White",
+        "canonical": "#f5f8fc",
+        "oklch": "oklch(97.8% 0.006 255.5)",
+        "tonalRamp": [
+          "#090b0e",
+          "#242729",
+          "#434548",
+          "#64666a",
+          "#87898d",
+          "#abaeb2",
+          "#ced1d5",
+          "#eceff3"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#18212d",
+        "oklch": "oklch(24.5% 0.026 255.8)",
+        "tonalRamp": [
+          "#050b16",
+          "#1e2733",
+          "#3c4653",
+          "#5c6775",
+          "#7f8a99",
+          "#a3afbf",
+          "#c6d2e3",
+          "#e5f0fe"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#3c4858",
+        "oklch": "oklch(39.8% 0.031 255.7)",
+        "tonalRamp": [
+          "#040b18",
+          "#1c2736",
+          "#3a4656",
+          "#5a6778",
+          "#7d8a9c",
+          "#a1afc2",
+          "#c4d2e6",
+          "#e5f0fe"
+        ]
+      },
+      "orange": {
+        "role": "tertiary",
+        "displayName": "Arcade Orange",
+        "canonical": "#f39a1e",
+        "oklch": "oklch(76.0% 0.160 67.4)",
+        "tonalRamp": [
+          "#140800",
+          "#392001",
+          "#623b02",
+          "#905700",
+          "#bf7602",
+          "#f09717",
+          "#fec487",
+          "#ffebd7"
+        ]
+      },
+      "orange-ink": {
+        "role": "tertiary",
+        "displayName": "Burnt Orange Ink",
+        "canonical": "#a84c00",
+        "oklch": "oklch(52.6% 0.140 49.4)",
+        "tonalRamp": [
+          "#180500",
+          "#411900",
+          "#6f3000",
+          "#a14904",
+          "#cb6c31",
+          "#f49158",
+          "#fec2a1",
+          "#feeadf"
+        ]
+      },
+      "orange-text": {
+        "role": "tertiary",
+        "displayName": "Primary Button Text Brown",
+        "canonical": "#2a1500",
+        "oklch": "oklch(22.1% 0.049 65.1)",
+        "tonalRamp": [
+          "#150800",
+          "#372109",
+          "#573f28",
+          "#7a6048",
+          "#9f836a",
+          "#c4a88e",
+          "#e8cbb0",
+          "#ffebd8"
+        ]
+      },
+      "info": {
+        "role": "neutral",
+        "displayName": "Tooltip Cream",
+        "canonical": "#ffffe1",
+        "oklch": "oklch(99.2% 0.039 107.1)",
+        "tonalRamp": [
+          "#0d0c00",
+          "#292810",
+          "#47472e",
+          "#68684e",
+          "#8b8b70",
+          "#b0b094",
+          "#d3d3b6",
+          "#f1f1d3"
+        ]
+      },
+      "info-border": {
+        "role": "neutral",
+        "displayName": "Tooltip Cream Frame",
+        "canonical": "#c8c38f",
+        "oklch": "oklch(80.9% 0.069 103.2)",
+        "tonalRamp": [
+          "#0e0c00",
+          "#2c2700",
+          "#4c4614",
+          "#6d6837",
+          "#908b59",
+          "#b5b07d",
+          "#d9d49f",
+          "#f6f1bc"
+        ]
+      },
+      "highlight": {
+        "role": "neutral",
+        "displayName": "Highlight Yellow",
+        "canonical": "#fff3a3",
+        "oklch": "oklch(95.6% 0.101 100.7)",
+        "tonalRamp": [
+          "#0e0b00",
+          "#2d2700",
+          "#4f4601",
+          "#736710",
+          "#978b3c",
+          "#bcb062",
+          "#dfd384",
+          "#fdf1a1"
+        ]
+      },
+      "lcd-bg": {
+        "role": "special",
+        "displayName": "LCD Black",
+        "canonical": "#120202",
+        "oklch": "oklch(12.5% 0.037 24.1)",
+        "tonalRamp": [
+          "#180504",
+          "#361f1e",
+          "#573d3b",
+          "#7a5e5c",
+          "#9e817e",
+          "#c4a5a3",
+          "#e8c8c5",
+          "#ffe9e6"
+        ]
+      },
+      "lcd-on": {
+        "role": "special",
+        "displayName": "LCD Red",
+        "canonical": "#ff2b1c",
+        "oklch": "oklch(64.2% 0.244 29.6)",
+        "tonalRamp": [
+          "#1f0000",
+          "#4f0100",
+          "#850400",
+          "#c00a02",
+          "#fa2416",
+          "#fe8674",
+          "#ffbfb4",
+          "#fee9e5"
+        ]
+      },
+      "lcd-off": {
+        "role": "special",
+        "displayName": "LCD Ember",
+        "canonical": "#3b0c08",
+        "oklch": "oklch(23.8% 0.075 28.9)",
+        "tonalRamp": [
+          "#1f0000",
+          "#441510",
+          "#67342d",
+          "#8c554d",
+          "#b2786f",
+          "#d99c93",
+          "#febfb5",
+          "#ffe9e5"
+        ]
+      },
+      "gold": {
+        "role": "special",
+        "displayName": "Medal Gold",
+        "canonical": "#e0b100",
+        "oklch": "oklch(78.1% 0.160 89.4)",
+        "tonalRamp": [
+          "#100a00",
+          "#312500",
+          "#564200",
+          "#7e6202",
+          "#a88405",
+          "#d4a80b",
+          "#facb3a",
+          "#ffedc0"
+        ]
+      },
+      "silver-medal": {
+        "role": "special",
+        "displayName": "Medal Silver",
+        "canonical": "#a9b3bf",
+        "oklch": "oklch(76.3% 0.021 252.9)",
+        "tonalRamp": [
+          "#060c14",
+          "#1f2730",
+          "#3d4650",
+          "#5e6772",
+          "#818a96",
+          "#a5afbb",
+          "#c8d2de",
+          "#e5f0fc"
+        ]
+      },
+      "bronze": {
+        "role": "special",
+        "displayName": "Medal Bronze",
+        "canonical": "#b8743a",
+        "oklch": "oklch(62.1% 0.113 58.8)",
+        "tonalRamp": [
+          "#160700",
+          "#3c1d01",
+          "#683600",
+          "#945313",
+          "#bb773d",
+          "#e39c62",
+          "#fec395",
+          "#feeadc"
+        ]
+      },
+      "error-ink": {
+        "role": "status",
+        "displayName": "Error Ink",
+        "canonical": "#9e1c13",
+        "oklch": "oklch(45.3% 0.166 29.4)",
+        "tonalRamp": [
+          "#1f0000",
+          "#500000",
+          "#860301",
+          "#b23226",
+          "#db594a",
+          "#ff8675",
+          "#febfb5",
+          "#ffe9e5"
+        ]
+      },
+      "error-bg": {
+        "role": "status",
+        "displayName": "Error Wash",
+        "canonical": "#fdecea",
+        "oklch": "oklch(95.6% 0.019 25.6)",
+        "tonalRamp": [
+          "#120807",
+          "#2f2322",
+          "#4f4140",
+          "#716261",
+          "#948583",
+          "#baaaa8",
+          "#ddcdcb",
+          "#fbeae8"
+        ]
+      },
+      "block-i": {
+        "role": "game",
+        "displayName": "Block I Sky",
+        "canonical": "#4aa3e8",
+        "oklch": "oklch(69.1% 0.133 244.9)",
+        "tonalRamp": [
+          "#000c1a",
+          "#012944",
+          "#024975",
+          "#056ba9",
+          "#3590d3",
+          "#5db6fc",
+          "#a9d7fe",
+          "#e1f1fe"
+        ]
+      },
+      "block-j": {
+        "role": "game",
+        "displayName": "Block J Navy",
+        "canonical": "#24498c",
+        "oklch": "oklch(41.6% 0.119 261.2)",
+        "tonalRamp": [
+          "#000827",
+          "#00205e",
+          "#1d4184",
+          "#3d64aa",
+          "#5f88d1",
+          "#83aef9",
+          "#b9d2fe",
+          "#e6efff"
+        ]
+      },
+      "block-l": {
+        "role": "game",
+        "displayName": "Block L Light Orange",
+        "canonical": "#f6c27a",
+        "oklch": "oklch(84.5% 0.108 74.5)",
+        "tonalRamp": [
+          "#130900",
+          "#362201",
+          "#5e3d01",
+          "#8a5b01",
+          "#af7f35",
+          "#d6a45c",
+          "#fbc77f",
+          "#ffebd2"
+        ]
+      },
+      "block-o": {
+        "role": "game",
+        "displayName": "Block O Orange",
+        "canonical": "#f39a1e",
+        "oklch": "oklch(76.0% 0.160 67.4)",
+        "tonalRamp": [
+          "#140800",
+          "#392001",
+          "#623b02",
+          "#905700",
+          "#bf7602",
+          "#f09717",
+          "#fec487",
+          "#ffebd7"
+        ]
+      },
+      "block-s": {
+        "role": "game",
+        "displayName": "Block S Silver",
+        "canonical": "#a3aebb",
+        "oklch": "oklch(74.6% 0.022 252.5)",
+        "tonalRamp": [
+          "#050c14",
+          "#1f2731",
+          "#3d4651",
+          "#5d6773",
+          "#808a97",
+          "#a4afbc",
+          "#c7d2e0",
+          "#e4f0fe"
+        ]
+      },
+      "block-t": {
+        "role": "game",
+        "displayName": "Block T Luna",
+        "canonical": "#2f6fd0",
+        "oklch": "oklch(55.3% 0.164 258.8)",
+        "tonalRamp": [
+          "#000924",
+          "#002358",
+          "#003f93",
+          "#2162c2",
+          "#4687ea",
+          "#7baffe",
+          "#b7d3fe",
+          "#e5efff"
+        ]
+      },
+      "block-z": {
+        "role": "game",
+        "displayName": "Block Z Slate",
+        "canonical": "#5d6f86",
+        "oklch": "oklch(53.6% 0.042 254.7)",
+        "tonalRamp": [
+          "#010b1c",
+          "#18273b",
+          "#36465c",
+          "#56687e",
+          "#788ba3",
+          "#9cb0c9",
+          "#bfd3ed",
+          "#e4f0ff"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display (pixel)",
+        "purpose": "Featured game name in the lobby, Luna Deep Navy."
+      },
+      "wordmark": {
+        "displayName": "Wordmark (pixel)",
+        "purpose": "The Skill Arena portal title in the header; 13px under 600px."
+      },
+      "score-large": {
+        "displayName": "Score Large (pixel)",
+        "purpose": "Final score in the result dialog, Burnt Orange Ink."
+      },
+      "game-title": {
+        "displayName": "Game Title (pixel)",
+        "purpose": "Game names on lobby game tiles."
+      },
+      "score": {
+        "displayName": "Score (pixel)",
+        "purpose": "Right-aligned score cells in leaderboard tables."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Prose sub-headings on the Fair play page, Luna Deep Navy."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Window titles, buttons, tabs, table headers."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text; prose max 68ch."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Tables, meta lists, menubar, dialogs, testnet strip."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase LCD captions, Hold/Next, badge, keycaps."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Status bars, footer, tile status, replay verdict."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Seeds and state hashes."
+      }
+    },
+    "gradients": [
+      {
+        "name": "page-ground",
+        "value": "linear-gradient(#9fc4ea, #cfe3f7 220px)",
+        "purpose": "Body background: deep sky fading to pale sky."
+      },
+      {
+        "name": "luna-title",
+        "value": "linear-gradient(#4a8ee8, #1f5fbf 55%, #1a54ae)",
+        "purpose": "Window and dialog title bars."
+      },
+      {
+        "name": "tab-strip",
+        "value": "linear-gradient(#4a8ee8, #1f5fbf 70%)",
+        "purpose": "Blue band behind the portal tabs."
+      },
+      {
+        "name": "tab",
+        "value": "linear-gradient(#f4f7fb, #cdd4dd)",
+        "purpose": "Resting portal tab; hover is linear-gradient(#ffffff, #e3e7ed)."
+      },
+      {
+        "name": "button",
+        "value": "linear-gradient(#ffffff, #e9ecf0 55%, #d5dbe2)",
+        "purpose": "Default button fill; pressed is linear-gradient(#cfd5dc, #e4e8ed)."
+      },
+      {
+        "name": "button-primary",
+        "value": "linear-gradient(#ffd98c, #f39a1e 55%, #e2830a)",
+        "purpose": "Primary button fill; hover linear-gradient(#ffe3a6, #f7a733 55%, #e88d14); pressed linear-gradient(#e2830a, #f5a12c)."
+      },
+      {
+        "name": "table-header",
+        "value": "linear-gradient(#ffffff, #cdd4dd)",
+        "purpose": "Leaderboard and self-test table headers."
+      },
+      {
+        "name": "keycap",
+        "value": "linear-gradient(#ffffff, #e3e7ed)",
+        "purpose": "Keycap face."
+      },
+      {
+        "name": "title-close",
+        "value": "linear-gradient(#e86a50, #c63b1f)",
+        "purpose": "Luna close button on the game window; hover linear-gradient(#f28068, #d64a2c)."
+      }
+    ],
+    "shadows": [
+      {
+        "name": "bevel-raised",
+        "value": "inset 1px 1px 0 #ffffff, inset -1px -1px 0 #b3bcc7",
+        "purpose": "Raised edge on default buttons. Not elevation: a 1px drawn bevel."
+      },
+      {
+        "name": "bevel-pressed",
+        "value": "inset 1px 1px 0 #a7b0bb, inset -1px -1px 0 #ffffff",
+        "purpose": "Inverted bevel for pressed buttons and the selected leaderboard toolbar tab."
+      },
+      {
+        "name": "bevel-primary",
+        "value": "inset 1px 1px 0 #ffeec7, inset -1px -1px 0 #c76f00",
+        "purpose": "Raised edge on primary buttons; pressed is inset 1px 1px 0 #b46400, inset -1px -1px 0 #ffd28a."
+      },
+      {
+        "name": "hover-rim",
+        "value": "0 0 0 1px #ffd48a",
+        "purpose": "Hard 1px amber outer rim on button hover (with border #d88a1b). No blur, never a glow."
+      },
+      {
+        "name": "title-emboss",
+        "value": "text-shadow: 1px 1px 0 #123f87",
+        "purpose": "Window title text only, as on XP Luna title bars."
+      }
+    ],
+    "borders": [
+      {
+        "name": "window-frame",
+        "value": "1px solid #123f87",
+        "purpose": "Windows, dialogs, header bottom rule, tabs."
+      },
+      {
+        "name": "control",
+        "value": "1px solid #6c7a8c",
+        "purpose": "Buttons, keycaps (2px bottom), table header rule."
+      },
+      {
+        "name": "sunken",
+        "value": "1px solid; border-color: #8a96a6 #ffffff #ffffff #8a96a6",
+        "purpose": "Sunken wells: HUD, playfield, previews, featured art."
+      },
+      {
+        "name": "lcd-well",
+        "value": "1px solid; border-color: #6b7685 #ffffff #ffffff #6b7685",
+        "purpose": "LCD counter well."
+      },
+      {
+        "name": "input",
+        "value": "1px solid #7f9db9",
+        "purpose": "Text fields."
+      },
+      {
+        "name": "divider",
+        "value": "1px solid #cdd4dd",
+        "purpose": "Status bar, menubar, toolbar and summary dividers."
+      }
+    ],
+    "focus": [
+      {
+        "name": "focus-default",
+        "value": "outline: 1px dotted #18212d; outline-offset: 2px",
+        "purpose": "Links and generic focusable elements."
+      },
+      {
+        "name": "focus-on-blue",
+        "value": "outline: 1px dotted #ffffff; outline-offset: 2px",
+        "purpose": "Anything on the tab strip or a title bar."
+      },
+      {
+        "name": "focus-button",
+        "value": "outline: 1px dotted #18212d; outline-offset: -4px",
+        "purpose": "Dotted rectangle inset inside buttons."
+      },
+      {
+        "name": "focus-input",
+        "value": "outline: 1px solid #1f5fbf; outline-offset: 0",
+        "purpose": "Text fields only."
+      }
+    ],
+    "blockBevels": {
+      "description": "Blockfall piece colours as [base, light edge, dark edge]. Light edge top/left, dark edge bottom/right, edge = max(2px, cell/8), 1px rgba(24,33,45,0.55) outline. Ghost piece: 2px dashed [3,2] dark-edge stroke inset 2px. Field #f4f7fb with #e1e7ef 1px grid.",
+      "I": [
+        "#4aa3e8",
+        "#a9d6f8",
+        "#1f6fb0"
+      ],
+      "J": [
+        "#24498c",
+        "#5f86c9",
+        "#112a57"
+      ],
+      "L": [
+        "#f6c27a",
+        "#fde3bc",
+        "#c98a35"
+      ],
+      "O": [
+        "#f39a1e",
+        "#ffd28a",
+        "#b86500"
+      ],
+      "S": [
+        "#a3aebb",
+        "#dde3ea",
+        "#6b7888"
+      ],
+      "T": [
+        "#2f6fd0",
+        "#80aef0",
+        "#174593"
+      ],
+      "Z": [
+        "#5d6f86",
+        "#9aaabd",
+        "#36475d"
+      ]
+    },
+    "pixelArt": {
+      "gameIcon": "32px authored grid (Blockfall 16x16 from 2x2 bevelled block pixels), shown at 64px in Featured",
+      "titleIcon": "16px",
+      "rendering": "SVG rects per horizontal run; image-rendering: pixelated; shape-rendering: crispEdges"
+    },
+    "motion": [
+      {
+        "name": "state-change",
+        "value": "none (instant)",
+        "purpose": "Hover, pressed and current states switch with no transition. Nothing animates during a run."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "game-stack",
+        "value": "1000px"
+      },
+      {
+        "name": "lobby-stack",
+        "value": "900px"
+      },
+      {
+        "name": "featured-stack",
+        "value": "620px"
+      },
+      {
+        "name": "header-compact",
+        "value": "600px"
+      },
+      {
+        "name": "tight",
+        "value": "480px"
+      }
+    ],
+    "layout": {
+      "page": "min(1040px, 100% - 24px)",
+      "sidebar": "300px",
+      "gap": "16px",
+      "mainPadding": "16px 0 28px"
+    }
+  },
+  "components": [
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Chunky silver bevel for every secondary action; inverts its bevel when pressed.",
+      "html": "<button class=\"ds-btn\">Random seed</button>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:25px; padding:3px 14px; border:1px solid var(--border, #6c7a8c); border-radius:3px; background:linear-gradient(var(--white, #fff), #e9ecf0 55%, #d5dbe2); box-shadow:inset 1px 1px 0 var(--white, #fff), inset -1px -1px 0 #b3bcc7; color:var(--ink, #18212d); font:bold 12px var(--font-ui, Tahoma, Verdana, sans-serif); white-space:nowrap; cursor:pointer; } .ds-btn:hover { border-color:#d88a1b; box-shadow:inset 1px 1px 0 var(--white, #fff), inset -1px -1px 0 #b3bcc7, 0 0 0 1px #ffd48a; } .ds-btn:active { background:linear-gradient(#cfd5dc, #e4e8ed); box-shadow:inset 1px 1px 0 #a7b0bb, inset -1px -1px 0 var(--white, #fff); padding:4px 13px 2px 15px; } .ds-btn:focus-visible { outline:1px dotted var(--ink, #18212d); outline-offset:-4px; } .ds-btn:disabled { border-color:#aab3be; background:var(--silver, #e3e7ed); box-shadow:inset 1px 1px 0 var(--white, #fff); color:#6b7684; cursor:not-allowed; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single orange action per window (Play, Start, Save score). Big variant is 36px tall.",
+      "html": "<button class=\"ds-btn ds-btn--primary\">Play</button> <button class=\"ds-btn ds-btn--primary ds-btn--big\">Play daily challenge</button>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:25px; padding:3px 14px; border:1px solid var(--border, #6c7a8c); border-radius:3px; background:linear-gradient(var(--white, #fff), #e9ecf0 55%, #d5dbe2); box-shadow:inset 1px 1px 0 var(--white, #fff), inset -1px -1px 0 #b3bcc7; color:var(--ink, #18212d); font:bold 12px var(--font-ui, Tahoma, Verdana, sans-serif); white-space:nowrap; cursor:pointer; } .ds-btn:hover { border-color:#d88a1b; box-shadow:inset 1px 1px 0 var(--white, #fff), inset -1px -1px 0 #b3bcc7, 0 0 0 1px #ffd48a; } .ds-btn:active { background:linear-gradient(#cfd5dc, #e4e8ed); box-shadow:inset 1px 1px 0 #a7b0bb, inset -1px -1px 0 var(--white, #fff); padding:4px 13px 2px 15px; } .ds-btn:focus-visible { outline:1px dotted var(--ink, #18212d); outline-offset:-4px; } .ds-btn:disabled { border-color:#aab3be; background:var(--silver, #e3e7ed); box-shadow:inset 1px 1px 0 var(--white, #fff); color:#6b7684; cursor:not-allowed; } .ds-btn--primary { border-color:#9a5200; background:linear-gradient(#ffd98c, var(--orange, #f39a1e) 55%, #e2830a); box-shadow:inset 1px 1px 0 #ffeec7, inset -1px -1px 0 #c76f00; color:#2a1500; } .ds-btn--primary:hover { border-color:#7d4300; background:linear-gradient(#ffe3a6, #f7a733 55%, #e88d14); } .ds-btn--primary:active { background:linear-gradient(#e2830a, #f5a12c); box-shadow:inset 1px 1px 0 #b46400, inset -1px -1px 0 #ffd28a; } .ds-btn--big { min-height:36px; padding:6px 22px; font-size:14px; } .ds-btn--big:active { padding:7px 21px 5px 23px; }"
+    },
+    {
+      "name": "Window",
+      "kind": "card",
+      "refersTo": "window",
+      "description": "The core container: Luna-blue title bar with 16px pixel icon, 1px navy frame, white body, optional silver status bar.",
+      "html": "<section class=\"ds-win\"><div class=\"ds-win__title\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\"><rect x=\"1\" y=\"7\" width=\"3\" height=\"8\" fill=\"#4aa3e8\"/><rect x=\"5\" y=\"11\" width=\"6\" height=\"4\" fill=\"#24498c\"/><rect x=\"12\" y=\"9\" width=\"3\" height=\"6\" fill=\"#f39a1e\"/><rect x=\"6\" y=\"2\" width=\"6\" height=\"2\" fill=\"#2f6fd0\"/><rect x=\"8\" y=\"4\" width=\"2\" height=\"2\" fill=\"#2f6fd0\"/></svg><h2>Puzzle</h2></div><div class=\"ds-win__body\">Line-clearing stacker. Two-minute seeded runs, highest score wins.</div><div class=\"ds-win__status\">This device only</div></section>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-win { width:280px; background:var(--white, #fff); border:1px solid var(--blue-dark, #123f87); border-radius:5px 5px 0 0; color:var(--ink, #18212d); font:13px/1.45 var(--font-ui, Tahoma, Verdana, sans-serif); } .ds-win__title { display:flex; align-items:center; gap:6px; min-height:24px; padding:3px 4px 3px 6px; border-radius:4px 4px 0 0; background:linear-gradient(var(--blue-light, #4a8ee8), var(--blue, #1f5fbf) 55%, #1a54ae); color:var(--white, #fff); text-shadow:1px 1px 0 var(--blue-dark, #123f87); } .ds-win__title h2 { flex:1; margin:0; font-size:12px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ds-win__body { padding:12px; } .ds-win__status { display:flex; gap:12px; padding:3px 8px; border-top:1px solid var(--silver-mid, #cdd4dd); background:var(--silver, #e3e7ed); color:var(--ink-soft, #3c4858); font-size:11px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Square XP text box with a blue-grey frame; solid Luna-blue focus outline.",
+      "html": "<label class=\"ds-field\">Name for the local leaderboard<input class=\"ds-input\" value=\"You\"></label>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-field { display:grid; gap:4px; width:220px; font:12px var(--font-ui, Tahoma, Verdana, sans-serif); color:var(--ink, #18212d); } .ds-input { min-height:24px; padding:3px 6px; border:1px solid #7f9db9; border-radius:0; background:var(--white, #fff); color:var(--ink, #18212d); font:13px var(--font-ui, Tahoma, Verdana, sans-serif); } .ds-input:focus-visible { outline:1px solid var(--blue, #1f5fbf); outline-offset:0; }"
+    },
+    {
+      "name": "Portal Tabs",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Silver tabs on the blue tab strip; the current tab turns sky blue and merges into the page. Focus is a white dotted rectangle.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"ds-tab\" aria-current=\"page\" href=\"#\">Lobby</a><a class=\"ds-tab\" href=\"#\">Leaderboard</a><a class=\"ds-tab\" href=\"#\">Fair play</a></nav><div class=\"ds-tabs__page\"></div>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-tabs { display:flex; gap:3px; align-items:flex-end; padding:8px 12px 0; background:linear-gradient(var(--blue-light, #4a8ee8), var(--blue, #1f5fbf) 70%); font-family:var(--font-ui, Tahoma, Verdana, sans-serif); } .ds-tab { display:inline-block; padding:6px 16px 5px; border:1px solid var(--blue-dark, #123f87); border-bottom:0; border-radius:5px 5px 0 0; background:linear-gradient(#f4f7fb, var(--silver-mid, #cdd4dd)); color:var(--ink, #18212d); font-weight:bold; font-size:12px; text-decoration:none; } .ds-tab:hover { background:linear-gradient(var(--white, #fff), var(--silver, #e3e7ed)); } .ds-tab[aria-current=\"page\"] { position:relative; top:1px; padding-bottom:7px; background:var(--sky, #cfe3f7); } .ds-tab:focus-visible { outline:1px dotted var(--white, #fff); outline-offset:2px; } .ds-tabs__page { height:16px; background:var(--sky, #cfe3f7); }"
+    },
+    {
+      "name": "LCD Counter",
+      "kind": "custom",
+      "refersTo": "lcd",
+      "description": "Signature: red seven-segment SVG numerals with visible unlit segments, zero-padded, in a sunken black well.",
+      "html": "<div class=\"ds-lcd-wrap\"><span class=\"ds-lcd__label\">Score</span><span class=\"ds-lcd\" role=\"img\" aria-label=\"Score: 31040\"><svg width=\"15\" height=\"26\" viewBox=\"0 0 12 21\"><polygon points=\"2,0.5 10,0.5 8.5,2.5 3.5,2.5\" fill=\"#ff2b1c\"/><polygon points=\"11,1.5 11,10 9,8.5 9,3.5\" fill=\"#ff2b1c\"/><polygon points=\"11,11 11,19.5 9,17.5 9,12.5\" fill=\"#ff2b1c\"/><polygon points=\"3.5,18.5 8.5,18.5 10,20.5 2,20.5\" fill=\"#ff2b1c\"/><polygon points=\"1,11 3,12.5 3,17.5 1,19.5\" fill=\"#ff2b1c\"/><polygon points=\"1,1.5 3,3.5 3,8.5 1,10\" fill=\"#ff2b1c\"/><polygon points=\"2,10.5 3.5,9.5 8.5,9.5 10,10.5 8.5,11.5 3.5,11.5\" fill=\"#3b0c08\"/></svg><svg width=\"15\" height=\"26\" viewBox=\"0 0 12 21\"><polygon points=\"2,0.5 10,0.5 8.5,2.5 3.5,2.5\" fill=\"#ff2b1c\"/><polygon points=\"11,1.5 11,10 9,8.5 9,3.5\" fill=\"#ff2b1c\"/><polygon points=\"11,11 11,19.5 9,17.5 9,12.5\" fill=\"#ff2b1c\"/><polygon points=\"3.5,18.5 8.5,18.5 10,20.5 2,20.5\" fill=\"#ff2b1c\"/><polygon points=\"1,11 3,12.5 3,17.5 1,19.5\" fill=\"#ff2b1c\"/><polygon points=\"1,1.5 3,3.5 3,8.5 1,10\" fill=\"#ff2b1c\"/><polygon points=\"2,10.5 3.5,9.5 8.5,9.5 10,10.5 8.5,11.5 3.5,11.5\" fill=\"#3b0c08\"/></svg><svg width=\"15\" height=\"26\" viewBox=\"0 0 12 21\"><polygon points=\"2,0.5 10,0.5 8.5,2.5 3.5,2.5\" fill=\"#ff2b1c\"/><polygon points=\"11,1.5 11,10 9,8.5 9,3.5\" fill=\"#ff2b1c\"/><polygon points=\"11,11 11,19.5 9,17.5 9,12.5\" fill=\"#ff2b1c\"/><polygon points=\"3.5,18.5 8.5,18.5 10,20.5 2,20.5\" fill=\"#ff2b1c\"/><polygon points=\"1,11 3,12.5 3,17.5 1,19.5\" fill=\"#3b0c08\"/><polygon points=\"1,1.5 3,3.5 3,8.5 1,10\" fill=\"#3b0c08\"/><polygon points=\"2,10.5 3.5,9.5 8.5,9.5 10,10.5 8.5,11.5 3.5,11.5\" fill=\"#ff2b1c\"/></svg><svg width=\"15\" height=\"26\" viewBox=\"0 0 12 21\"><polygon points=\"2,0.5 10,0.5 8.5,2.5 3.5,2.5\" fill=\"#3b0c08\"/><polygon points=\"11,1.5 11,10 9,8.5 9,3.5\" fill=\"#ff2b1c\"/><polygon points=\"11,11 11,19.5 9,17.5 9,12.5\" fill=\"#ff2b1c\"/><polygon points=\"3.5,18.5 8.5,18.5 10,20.5 2,20.5\" fill=\"#3b0c08\"/><polygon points=\"1,11 3,12.5 3,17.5 1,19.5\" fill=\"#3b0c08\"/><polygon points=\"1,1.5 3,3.5 3,8.5 1,10\" fill=\"#3b0c08\"/><polygon points=\"2,10.5 3.5,9.5 8.5,9.5 10,10.5 8.5,11.5 3.5,11.5\" fill=\"#3b0c08\"/></svg><svg width=\"15\" height=\"26\" viewBox=\"0 0 12 21\"><polygon points=\"2,0.5 10,0.5 8.5,2.5 3.5,2.5\" fill=\"#ff2b1c\"/><polygon points=\"11,1.5 11,10 9,8.5 9,3.5\" fill=\"#ff2b1c\"/><polygon points=\"11,11 11,19.5 9,17.5 9,12.5\" fill=\"#ff2b1c\"/><polygon points=\"3.5,18.5 8.5,18.5 10,20.5 2,20.5\" fill=\"#ff2b1c\"/><polygon points=\"1,11 3,12.5 3,17.5 1,19.5\" fill=\"#ff2b1c\"/><polygon points=\"1,1.5 3,3.5 3,8.5 1,10\" fill=\"#ff2b1c\"/><polygon points=\"2,10.5 3.5,9.5 8.5,9.5 10,10.5 8.5,11.5 3.5,11.5\" fill=\"#3b0c08\"/></svg><svg width=\"15\" height=\"26\" viewBox=\"0 0 12 21\"><polygon points=\"2,0.5 10,0.5 8.5,2.5 3.5,2.5\" fill=\"#3b0c08\"/><polygon points=\"11,1.5 11,10 9,8.5 9,3.5\" fill=\"#ff2b1c\"/><polygon points=\"11,11 11,19.5 9,17.5 9,12.5\" fill=\"#ff2b1c\"/><polygon points=\"3.5,18.5 8.5,18.5 10,20.5 2,20.5\" fill=\"#3b0c08\"/><polygon points=\"1,11 3,12.5 3,17.5 1,19.5\" fill=\"#3b0c08\"/><polygon points=\"1,1.5 3,3.5 3,8.5 1,10\" fill=\"#ff2b1c\"/><polygon points=\"2,10.5 3.5,9.5 8.5,9.5 10,10.5 8.5,11.5 3.5,11.5\" fill=\"#ff2b1c\"/></svg><svg width=\"15\" height=\"26\" viewBox=\"0 0 12 21\"><polygon points=\"2,0.5 10,0.5 8.5,2.5 3.5,2.5\" fill=\"#ff2b1c\"/><polygon points=\"11,1.5 11,10 9,8.5 9,3.5\" fill=\"#ff2b1c\"/><polygon points=\"11,11 11,19.5 9,17.5 9,12.5\" fill=\"#ff2b1c\"/><polygon points=\"3.5,18.5 8.5,18.5 10,20.5 2,20.5\" fill=\"#ff2b1c\"/><polygon points=\"1,11 3,12.5 3,17.5 1,19.5\" fill=\"#ff2b1c\"/><polygon points=\"1,1.5 3,3.5 3,8.5 1,10\" fill=\"#ff2b1c\"/><polygon points=\"2,10.5 3.5,9.5 8.5,9.5 10,10.5 8.5,11.5 3.5,11.5\" fill=\"#3b0c08\"/></svg></span></div>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-lcd-wrap { display:inline-block; padding:8px 10px; border:1px solid; border-color:#8a96a6 var(--white, #fff) var(--white, #fff) #8a96a6; background:var(--silver, #e3e7ed); font-family:var(--font-ui, Tahoma, Verdana, sans-serif); } .ds-lcd__label { display:block; margin-bottom:3px; color:var(--ink-soft, #3c4858); font-size:11px; font-weight:bold; text-transform:uppercase; } .ds-lcd { display:inline-flex; gap:2px; padding:3px; border:1px solid; border-color:#6b7685 var(--white, #fff) var(--white, #fff) #6b7685; background:var(--lcd-bg, #120202); line-height:0; }"
+    },
+    {
+      "name": "Leaderboard Table",
+      "kind": "custom",
+      "refersTo": "table-row-me",
+      "description": "Classic score table: gradient header, zebra rows, 10px medal squares for ranks 1-3, own row highlighted yellow, pixel-font scores.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>#</th><th>Player</th><th class=\"ds-num\">Score</th></tr></thead><tbody><tr><td><span class=\"ds-medal ds-medal--1\"></span> 1</td><td>Sample Mara</td><td class=\"ds-num ds-score\">48,210</td></tr><tr><td><span class=\"ds-medal ds-medal--2\"></span> 2</td><td>Sample Ken</td><td class=\"ds-num ds-score\">39,875</td></tr><tr class=\"ds-me\"><td><span class=\"ds-medal ds-medal--3\"></span> 3</td><td>You</td><td class=\"ds-num ds-score\">31,040</td></tr><tr><td><span class=\"ds-medal\"></span> 4</td><td>Sample Ivo</td><td class=\"ds-num ds-score\">22,100</td></tr></tbody></table>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-table { width:300px; border-collapse:collapse; background:var(--white, #fff); color:var(--ink, #18212d); font:12px var(--font-ui, Tahoma, Verdana, sans-serif); font-variant-numeric:tabular-nums; } .ds-table th { padding:4px 8px; border-bottom:1px solid var(--border, #6c7a8c); background:linear-gradient(var(--white, #fff), var(--silver-mid, #cdd4dd)); text-align:left; font-weight:bold; } .ds-table td { padding:5px 8px; border-bottom:1px solid var(--silver, #e3e7ed); } .ds-table tbody tr:nth-child(even) td { background:#f5f8fc; } .ds-table tr.ds-me td { background:var(--highlight, #fff3a3); } .ds-num { text-align:right !important; } .ds-score { font-family:var(--font-pixel, monospace); font-size:10px; } .ds-medal { display:inline-block; width:10px; height:10px; border:1px solid transparent; vertical-align:-1px; } .ds-medal--1 { background:var(--gold, #e0b100); border-color:rgb(0 0 0 / 45%); } .ds-medal--2 { background:var(--silver-medal, #a9b3bf); border-color:rgb(0 0 0 / 45%); } .ds-medal--3 { background:var(--bronze, #b8743a); border-color:rgb(0 0 0 / 45%); }"
+    },
+    {
+      "name": "Game Menubar",
+      "kind": "nav",
+      "refersTo": "menubar-item-hover",
+      "description": "Flat XP menubar under the game window's title; items turn Luna blue on hover or when open.",
+      "html": "<div class=\"ds-menubar\"><button class=\"ds-menu\">New daily run</button><button class=\"ds-menu\">New random run</button><button class=\"ds-menu\" aria-expanded=\"true\">Controls</button></div>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-menubar { display:flex; gap:2px; width:320px; padding:2px 4px; border-bottom:1px solid var(--silver-mid, #cdd4dd); background:var(--silver, #e3e7ed); } .ds-menu { padding:3px 8px; border:1px solid transparent; background:transparent; color:var(--ink, #18212d); font:12px var(--font-ui, Tahoma, Verdana, sans-serif); cursor:pointer; } .ds-menu:hover, .ds-menu[aria-expanded=\"true\"] { border-color:var(--blue-dark, #123f87); background:var(--blue, #1f5fbf); color:var(--white, #fff); } .ds-menu:focus-visible { outline:1px dotted var(--ink, #18212d); outline-offset:-3px; }"
+    },
+    {
+      "name": "Keycap",
+      "kind": "chip",
+      "refersTo": "keycap",
+      "description": "Inline key label in the Controls window, with a 2px bottom edge to read as a physical key.",
+      "html": "<span><kbd class=\"ds-key\">←</kbd> <kbd class=\"ds-key\">→</kbd> <kbd class=\"ds-key\">Space</kbd> <kbd class=\"ds-key\">Esc</kbd></span>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-key { display:inline-block; min-width:22px; padding:1px 5px; border:1px solid var(--border, #6c7a8c); border-bottom-width:2px; border-radius:3px; background:linear-gradient(var(--white, #fff), var(--silver, #e3e7ed)); color:var(--ink, #18212d); font:bold 11px var(--font-ui, Tahoma, Verdana, sans-serif); text-align:center; }"
+    },
+    {
+      "name": "Testnet Strip",
+      "kind": "custom",
+      "refersTo": "testnet-strip",
+      "description": "Always-visible cream infobar above the header, led by a square orange-ink TESTNET badge.",
+      "html": "<div class=\"ds-strip\"><span class=\"ds-badge\">Testnet</span><span>Prototype. Not audited. Free play only for now.</span></div>",
+      "css": ":host { --sky:#cfe3f7; --sky-deep:#9fc4ea; --blue:#1f5fbf; --blue-dark:#123f87; --blue-light:#4a8ee8; --link:#0b4fb3; --silver:#e3e7ed; --silver-mid:#cdd4dd; --silver-dark:#8994a3; --border:#6c7a8c; --white:#ffffff; --ink:#18212d; --ink-soft:#3c4858; --orange:#f39a1e; --orange-ink:#a84c00; --info:#ffffe1; --highlight:#fff3a3; --lcd-bg:#120202; --lcd-on:#ff2b1c; --lcd-off:#3b0c08; --gold:#e0b100; --silver-medal:#a9b3bf; --bronze:#b8743a; --font-ui:Tahoma, Verdana, \"Segoe UI\", Geneva, sans-serif; --font-pixel:\"Press Start 2P\", \"Courier New\", monospace; } .ds-strip { display:flex; gap:8px; align-items:center; padding:4px 12px; border-bottom:1px solid #c8c38f; background:var(--info, #ffffe1); color:var(--ink, #18212d); font:12px var(--font-ui, Tahoma, Verdana, sans-serif); } .ds-badge { display:inline-block; padding:1px 6px; border:1px solid var(--orange-ink, #a84c00); background:var(--white, #fff); color:var(--orange-ink, #a84c00); font-weight:bold; font-size:11px; text-transform:uppercase; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Front Page of a 2003 Game Portal",
+    "overview": "Skill Arena is an MSN Games / Yahoo! Games front page from 2003, played straight and cleaned up. The page ground is a pale sky blue. Every piece of content sits in its own small app window: a Luna-blue title bar with a 16px pixel icon and a white Tahoma bold title, a 1px dark-blue frame, and a white body. Controls are chunky silver bevels that visibly press in. The game itself opens as one centred game window with a menu bar, sunken wells and red seven-segment counters, like Minesweeper.\n\nThe density is that of a desktop application, not a marketing page. Body text is 13px Tahoma, tables and buttons are 12px, and labels are 11px. Windows sit 16px apart on a 1040px page with a 300px sidebar. Depth is entirely 2D: light top-left edges, dark bottom-right edges, and sunken wells drawn with two-tone 1px borders. Nothing glows, nothing floats, and nothing is three-dimensional.\n\nThe system is explicitly not a 2020s crypto dashboard: no dark gradients, no neon, no glass, no hero metrics. Motion is limited to instant XP-style state changes (hover highlight, pressed bevel). Nothing animates during a run.",
+    "keyCharacteristics": [
+      "Sky-blue page, white window bodies, silver-grey chrome; orange is the only accent.",
+      "Every content block is a window: blue title bar, 16px pixel icon, 1px dark-blue frame, square bottom corners.",
+      "Bevelled 1px controls that invert when pressed; elevation is drawn by borders, never by drop shadows.",
+      "Press Start 2P only for game titles, scores and the portal wordmark; Tahoma/Verdana for everything else.",
+      "Red seven-segment LCD counters in sunken black wells; gold/silver/bronze medal squares in leaderboards.",
+      "Authored pixel art (32x32 game icons, 16px title icons) rendered with crisp edges."
+    ],
+    "rules": [
+      {
+        "name": "The One Accent Rule",
+        "body": "Orange is the only accent. It belongs to primary buttons, prize amounts and best-score amounts. One orange Play button per window; everything else is silver.",
+        "section": "colors"
+      },
+      {
+        "name": "The LCD Red Rule",
+        "body": "Red as a display colour lives only in the LCD counters. It is never used for emphasis, decoration, headings or prices. The only other reds are status signals: the Luna close button on the game window's title bar (native XP chrome), and error state (`error-ink` field errors, the `error-bg` failed-replay and failed self-test panels, the red error cross, and the slash on the muted speaker).",
+        "section": "colors"
+      },
+      {
+        "name": "The Medal Metal Rule",
+        "body": "Gold, silver and bronze appear only as medal squares beside ranks 1 to 3. Never use gold for trophies, badges or highlights; the trophy icon is drawn in orange.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pixel Font Rule",
+        "body": "Press Start 2P is reserved for game titles, scores and the portal wordmark. Never use it for buttons, window titles, labels, body text or navigation. It is always weight 400 with zero letter-spacing.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Score Rule",
+        "body": "Score columns are right-aligned with tabular numerals, so the digits line up from row to row.",
+        "section": "typography"
+      },
+      {
+        "name": "The Border-Is-Elevation Rule",
+        "body": "Raised and sunken are declared by two-tone 1px borders. If a surface needs to look lifted, give it a bevel; never a drop shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Press-In Rule",
+        "body": "Pressing a button inverts its bevel (dark edge top-left, light edge bottom-right), darkens its fill and nudges its label 1px down and right. The change is instant, with no transition.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** put every content block in a window: a blue title bar with a 16px pixel icon and a white Tahoma bold 12px title, a 1px Luna Deep Navy frame, a white body padded 12px, top corners rounded 5px and bottom corners square.",
+      "**Do** declare depth with two-tone 1px borders: raised controls are light top-left and dark bottom-right; sunken wells are the reverse.",
+      "**Do** use Arcade Orange only for the primary button, prize amounts and best scores, and use Burnt Orange Ink whenever orange is text.",
+      "**Do** show focus as a 1px dotted rectangle: ink on silver and white surfaces, white on blue surfaces (tabs, title bars). Text inputs use a solid 1px Luna Blue outline.",
+      "**Do** set game titles and scores in Press Start 2P at weight 400, and everything else in Tahoma/Verdana at 11 to 14px.",
+      "**Do** show counters as red seven-segment LCDs in a sunken black well, zero-padded to a fixed width.",
+      "**Do** keep state changes instant: hover, pressed and current states switch with no transitions, and nothing moves during a run."
+    ],
+    "donts": [
+      "**Don't** use drop shadows, blurred shadows or glows to lift anything. The only box-shadows are 1px bevel edges and the 1px button hover rim.",
+      "**Don't** use dark gradients, neon, glass, 3D or perspective. Gradients are light, vertical bevel fills only (buttons, tabs, title bars, table headers, the page ground).",
+      "**Don't** introduce a second accent colour or put red outside the LCD counters, apart from the native close button and error states.",
+      "**Don't** use gold, silver or bronze anywhere but the rank medal squares.",
+      "**Don't** set buttons, window titles, labels or body text in Press Start 2P.",
+      "**Don't** round bottom corners of windows, or round inputs, LCD wells, tables or medal squares.",
+      "**Don't** use borders thicker than 1px, except the 2px bottom edge of keycaps."
+    ]
+  }
+}
