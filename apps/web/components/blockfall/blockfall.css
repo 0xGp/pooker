@@ -196,19 +196,119 @@
   font-size: 11px;
 }
 
-.touch-note {
-  display: none;
-  margin: 10px 0 0;
-  padding: 6px 8px;
-  border: 1px solid #c8c38f;
-  background: var(--info);
-  font-size: 12px;
+/* Touch controls: shown on touch screens, hidden where a mouse is the main pointer. */
+
+@media not all and (pointer: coarse) {
+  .touch-only {
+    display: none !important;
+  }
 }
 
 @media (pointer: coarse) {
-  .touch-note {
-    display: block;
+  .kbd-hint,
+  .keys-only {
+    display: none !important;
   }
+}
+
+.blockfall,
+.play {
+  touch-action: manipulation;
+}
+
+.touch-surface,
+.pad {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-help {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.pad {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.pad-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  background: linear-gradient(var(--white), #e9ecf0 55%, #d5dbe2);
+  box-shadow:
+    inset 1px 1px 0 var(--white),
+    inset -1px -1px 0 #b3bcc7;
+  color: var(--ink);
+  font: bold 12px var(--font-ui);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pad-btn[data-pressed] {
+  padding-top: 2px;
+  border-bottom-width: 1px;
+  background: linear-gradient(#cfd5dc, #e4e8ed);
+  box-shadow:
+    inset 1px 1px 0 #a7b0bb,
+    inset -1px -1px 0 var(--white);
+}
+
+.pad-btn--primary {
+  border-color: #9a5200;
+  background: linear-gradient(#ffd98c, var(--orange) 55%, #e2830a);
+  box-shadow:
+    inset 1px 1px 0 #ffeec7,
+    inset -1px -1px 0 #c76f00;
+  color: var(--orange-text);
+}
+
+.pad-btn--primary[data-pressed] {
+  background: linear-gradient(#e2830a, #f5a12c);
+  box-shadow:
+    inset 1px 1px 0 #b46400,
+    inset -1px -1px 0 #ffd28a;
+}
+
+.pad--blockfall {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-areas:
+    "hold ccw cw drop"
+    "left down right drop";
+}
+
+.pad--blockfall .pad-btn--primary {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pad--arrows {
+  grid-template-columns: repeat(3, minmax(0, 72px));
+  grid-template-areas:
+    ". up ."
+    "left down right";
+  justify-content: center;
+}
+
+.stage--fit {
+  justify-content: stretch;
+  justify-items: center;
+  align-content: center;
+}
+
+.canvas-fit {
+  max-width: 100%;
+  height: auto !important;
 }
 
 .controls-table {
@@ -232,7 +332,7 @@
 
 @media (max-width: 1000px) {
   .blockfall {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .blockfall__window,

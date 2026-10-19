@@ -322,3 +322,78 @@ const CROSS_ROWS = [
 export function CrossIcon({ size = 12 }: { size?: number }) {
   return <PixelArt rows={CROSS_ROWS} palette={{ r: "#b3261e" }} size={size} />;
 }
+
+const PAD_INK = { k: "#18212d" };
+
+const ARROW_UP_ROWS = [
+  "............",
+  ".....kk.....",
+  "....kkkk....",
+  "...kkkkkk...",
+  "..kkkkkkkk..",
+  ".kkkkkkkkkk.",
+  "....kkkk....",
+  "....kkkk....",
+  "....kkkk....",
+  "....kkkk....",
+  "....kkkk....",
+  "............",
+];
+
+function rotateCw(rows: readonly string[]): string[] {
+  const n = rows.length;
+  return rows.map((_, y) => rows.map((_, x) => rows[n - 1 - x]![y]).join(""));
+}
+
+const ARROW_ROWS = {
+  up: ARROW_UP_ROWS,
+  right: rotateCw(ARROW_UP_ROWS),
+  down: rotateCw(rotateCw(ARROW_UP_ROWS)),
+  left: rotateCw(rotateCw(rotateCw(ARROW_UP_ROWS))),
+} as const;
+
+export type PadDirection = keyof typeof ARROW_ROWS;
+
+export function PadArrowIcon({ dir, size = 18 }: { dir: PadDirection; size?: number }) {
+  return <PixelArt rows={ARROW_ROWS[dir]} palette={PAD_INK} size={size} />;
+}
+
+const ROTATE_CW_ROWS = [
+  "......k.....",
+  "......kk....",
+  "...kkkkkk...",
+  ".kkkkkkkkk..",
+  ".kk...kk....",
+  "kk....k.....",
+  "kk........kk",
+  "kk........kk",
+  ".kk......kk.",
+  ".kkk....kkk.",
+  "..kkkkkkkk..",
+  "....kkkk....",
+];
+
+const ROTATE_CCW_ROWS = ROTATE_CW_ROWS.map((row) => row.split("").reverse().join(""));
+
+export function PadRotateIcon({ ccw = false, size = 18 }: { ccw?: boolean; size?: number }) {
+  return <PixelArt rows={ccw ? ROTATE_CCW_ROWS : ROTATE_CW_ROWS} palette={PAD_INK} size={size} />;
+}
+
+const DROP_ROWS = [
+  "....kkkk....",
+  "....kkkk....",
+  "....kkkk....",
+  ".kkkkkkkkkk.",
+  "..kkkkkkkk..",
+  "...kkkkkk...",
+  "....kkkk....",
+  ".....kk.....",
+  "............",
+  "kkkkkkkkkkkk",
+  "kkkkkkkkkkkk",
+  "............",
+];
+
+export function PadDropIcon({ size = 18 }: { size?: number }) {
+  return <PixelArt rows={DROP_ROWS} palette={{ k: "#2a1500" }} size={size} />;
+}

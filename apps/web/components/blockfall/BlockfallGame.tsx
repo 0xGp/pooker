@@ -9,11 +9,12 @@ import { clearPanel, drawField, drawPreviewPiece, prepareCanvas, VISIBLE_ROWS } 
 import { loadPlayerName, savePlayerName } from "../../lib/local-scores";
 import { formatDay, NAME_PATTERN, utcDay, type ChallengeKind } from "../../lib/scores";
 import { submitPaidRun, type PaidTicket } from "../../lib/vault-api";
-import { BlockfallIcon, CheckIcon, CloseIcon, CrossIcon, KeycapIcon } from "../icons";
+import { BlockfallIcon, CheckIcon, CloseIcon, CrossIcon, KeycapIcon, PadArrowIcon, PadDropIcon, PadRotateIcon } from "../icons";
 import { Lcd } from "../Lcd";
 import { MuteButton } from "../MuteButton";
 import { PaidResult } from "../paid/PaidResult";
 import { useSound } from "../SoundProvider";
+import { PadButton } from "../touch/PadButton";
 
 type Game = InstanceType<typeof tetris.TetrisGame>;
 type Recorder = InstanceType<typeof tetris.TetrisInputRecorder>;
@@ -325,6 +326,11 @@ export function BlockfallGame({ paid }: { paid?: PaidTicket }) {
     };
   }, [start, pause]);
 
+  const press = useCallback((key: tetris.Key, down: boolean) => {
+    if (down && phaseRef.current !== "running") return;
+    recorderRef.current?.set(key, down);
+  }, []);
+
   const title = paid
     ? "Blockfall: ranked vault run"
     : challenge === "daily" && day
@@ -396,7 +402,7 @@ export function BlockfallGame({ paid }: { paid?: PaidTicket }) {
             <div className="side" style={{ width: layout.side + 2 }}>
               <span className="side__label">Hold</span>
               <canvas ref={holdRef} className="side__canvas sunken" aria-hidden />
-              <span className="side__hint">C or Shift</span>
+              <span className="side__hint keys-only">C or Shift</span>
             </div>
 
             <div
@@ -434,8 +440,9 @@ export function BlockfallGame({ paid }: { paid?: PaidTicket }) {
                   </div>
                   <div className="dialog__body">
                     <p>Two minutes on the clock. Everyone playing this seed gets the same pieces.</p>
+                    <p className="touch-only">Play with the buttons under the board.</p>
                     <button type="button" className="btn btn--primary btn--big" onClick={start} autoFocus>
-                      Start (Enter)
+                      Start <span className="kbd-hint">(Enter)</span>
                     </button>
                   </div>
                 </div>
@@ -448,7 +455,7 @@ export function BlockfallGame({ paid }: { paid?: PaidTicket }) {
                   <div className="dialog__body">
                     <p>The clock is stopped. Free play only: tournament runs will not pause.</p>
                     <button type="button" className="btn btn--primary" onClick={start} autoFocus>
-                      Resume (Esc)
+                      Resume <span className="kbd-hint">(Esc)</span>
                     </button>
                   </div>
                 </div>
@@ -484,7 +491,30 @@ export function BlockfallGame({ paid }: { paid?: PaidTicket }) {
               </dl>
             </div>
           </div>
-          <p className="touch-note">Blockfall needs a keyboard. Touch controls are not available yet.</p>
+          <div className="pad pad--blockfall touch-only" role="group" aria-label="Touch controls">
+            <PadButton label="Hold piece" style={{ gridArea: "hold" }} onChange={(down) => press(tetris.Key.Hold, down)}>
+              Hold
+            </PadButton>
+            <PadButton label="Rotate counter-clockwise" style={{ gridArea: "ccw" }} onChange={(down) => press(tetris.Key.RotateCcw, down)}>
+              <PadRotateIcon ccw />
+            </PadButton>
+            <PadButton label="Rotate clockwise" style={{ gridArea: "cw" }} onChange={(down) => press(tetris.Key.RotateCw, down)}>
+              <PadRotateIcon />
+            </PadButton>
+            <PadButton label="Hard drop" className="pad-btn--primary" style={{ gridArea: "drop" }} onChange={(down) => press(tetris.Key.HardDrop, down)}>
+              <PadDropIcon />
+              Drop
+            </PadButton>
+            <PadButton label="Move left" style={{ gridArea: "left" }} onChange={(down) => press(tetris.Key.Left, down)}>
+              <PadArrowIcon dir="left" />
+            </PadButton>
+            <PadButton label="Soft drop" style={{ gridArea: "down" }} onChange={(down) => press(tetris.Key.SoftDrop, down)}>
+              <PadArrowIcon dir="down" />
+            </PadButton>
+            <PadButton label="Move right" style={{ gridArea: "right" }} onChange={(down) => press(tetris.Key.Right, down)}>
+              <PadArrowIcon dir="right" />
+            </PadButton>
+          </div>
         </div>
 
         <div className="win__statusbar">
@@ -501,7 +531,10 @@ export function BlockfallGame({ paid }: { paid?: PaidTicket }) {
             <h2 id="controls-title">Controls</h2>
           </div>
           <div className="win__body">
-            <table className="controls-table">
+            <p className="touch-help touch-only">
+              Use the buttons under the board. Hold the left or right arrow to slide, hold the down arrow to soft drop, and tap Drop to hard drop.
+            </p>
+            <table className="controls-table keys-only">
               <tbody>
                 <tr>
                   <td>

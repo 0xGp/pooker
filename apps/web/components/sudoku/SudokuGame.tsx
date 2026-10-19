@@ -18,6 +18,7 @@ type Game = InstanceType<typeof sudoku.SudokuGame>;
 type Phase = "ready" | "running" | "paused" | "over";
 
 const STEP_MS = 1000 / sudoku.TICKS_PER_SECOND;
+const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 interface RunOutcome {
   verdict: "checking" | "verified" | "rejected";
@@ -408,8 +409,9 @@ export function SudokuGame({ paid }: { paid?: PaidTicket }) {
                 </div>
                 <div className="dialog__body">
                   <p>{clues} clues. Faster solves score higher. Each wrong digit costs points, even if you fix it.</p>
+                  <p className="touch-only">Tap a cell, then tap a number below the grid.</p>
                   <button type="button" className="btn btn--primary btn--big" onClick={start} autoFocus>
-                    Start (Enter)
+                    Start <span className="kbd-hint">(Enter)</span>
                   </button>
                 </div>
               </div>
@@ -422,7 +424,7 @@ export function SudokuGame({ paid }: { paid?: PaidTicket }) {
                 <div className="dialog__body">
                   <p>The clock is stopped.</p>
                   <button type="button" className="btn btn--primary" onClick={start} autoFocus>
-                    Resume (Esc)
+                    Resume <span className="kbd-hint">(Esc)</span>
                   </button>
                 </div>
               </div>
@@ -442,6 +444,18 @@ export function SudokuGame({ paid }: { paid?: PaidTicket }) {
               <ResultDialog outcome={outcome} seed={seed} challenge={challenge} onAgain={() => newRun(challenge)} />
             )}
           </div>
+          {grid.length === 81 && (
+            <div className="sudoku-pad" role="group" aria-label="Number pad">
+              {DIGITS.map((digit) => (
+                <button key={digit} type="button" className="btn sudoku-pad__key" disabled={phase !== "running"} onClick={() => place(digit)}>
+                  {digit}
+                </button>
+              ))}
+              <button type="button" className="btn sudoku-pad__key sudoku-pad__erase" disabled={phase !== "running"} onClick={() => place(0)}>
+                Erase
+              </button>
+            </div>
+          )}
           <p className="sudoku__note">
             {paid ? "Ranked run: wrong digits stay hidden until the end, and each one still costs 2,000 points." : "Free play. Paid Sudoku vaults use a separate secret puzzle."}
           </p>
@@ -459,7 +473,8 @@ export function SudokuGame({ paid }: { paid?: PaidTicket }) {
             <h2 id="sudoku-controls-title">Controls</h2>
           </div>
           <div className="win__body">
-            <table className="controls-table">
+            <p className="touch-help touch-only">Tap a cell to select it, then tap a number on the pad. Erase clears the cell.</p>
+            <table className="controls-table keys-only">
               <tbody>
                 <tr>
                   <td>

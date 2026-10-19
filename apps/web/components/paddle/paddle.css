@@ -1,6 +1,12 @@
 @import "../play-chrome.css";
 @import "../blockfall/blockfall.css";
 
+@media (pointer: coarse) and (max-width: 560px) {
+  .paddle__stage {
+    min-height: 240px;
+  }
+}
+
 .paddle__meta {
   display: flex;
   justify-content: space-between;

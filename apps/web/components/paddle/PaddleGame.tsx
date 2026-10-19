@@ -2,7 +2,7 @@
 
 import "./paddle.css";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { parseSeedHex, pong } from "@skill-arena/engine";
 import { fetchTodayChallenge, saveFreeRun, verifyFreeRun } from "../../lib/arena-api";
 import { loadPlayerName, savePlayerName } from "../../lib/local-scores";
@@ -29,6 +29,12 @@ const KEYMAP: Record<string, pong.Key> = {
   KeyW: pong.Key.Up,
   KeyS: pong.Key.Down,
 };
+
+/**
+ * Touch steering holds Up or Down until the paddle reaches the finger. It only starts moving
+ * once the finger is this far away, so a resting finger does not flood the log with key flips.
+ */
+const STEER_START = 6 * pong.SUB;
 
 interface RunOutcome {
   verdict: "checking" | "verified" | "rejected";
@@ -66,6 +72,33 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
   const phaseRef = useRef<Phase>("ready");
   const runIdRef = useRef(0);
   const pointsRef = useRef({ you: 0, cpu: 0 });
+  const touchRef = useRef<{ id: number; target: number } | null>(null);
+  const steerRef = useRef(0);
+
+  const steer = useCallback((game: Game, recorder: Recorder) => {
+    const touch = touchRef.current;
+    if (!touch) return;
+    const diff = touch.target - (game.playerY + (pong.PADDLE_H >> 1));
+    let dir = steerRef.current;
+    if (dir === 0) {
+      if (diff > STEER_START) dir = 1;
+      else if (diff < -STEER_START) dir = -1;
+    } else if (dir * diff <= pong.PLAYER_SPEED) {
+      dir = 0;
+    }
+    if (dir === steerRef.current) return;
+    steerRef.current = dir;
+    recorder.set(pong.Key.Up, dir === -1);
+    recorder.set(pong.Key.Down, dir === 1);
+  }, []);
+
+  const releaseSteer = useCallback(() => {
+    touchRef.current = null;
+    if (steerRef.current === 0) return;
+    steerRef.current = 0;
+    recorderRef.current?.set(pong.Key.Up, false);
+    recorderRef.current?.set(pong.Key.Down, false);
+  }, []);
 
   const setPhase = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -141,6 +174,8 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
 
   const pause = useCallback(() => {
     if (paid || phaseRef.current !== "running") return;
+    touchRef.current = null;
+    steerRef.current = 0;
     recorderRef.current?.releaseAll();
     setPhase("paused");
   }, [paid, setPhase]);
@@ -197,6 +232,7 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
       last = now;
       let steps = 0;
       while (acc >= STEP_MS && steps < MAX_STEPS_PER_FRAME && !game.over) {
+        steer(game, recorder);
         game.step(recorder.take(game.tick));
         if (game.playerPoints > pointsRef.current.you) sfx.play("clear");
         else if (game.cpuPoints > pointsRef.current.cpu) sfx.play("lock");
@@ -217,7 +253,7 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [phase, draw, finish, sfx]);
+  }, [phase, draw, finish, sfx, steer]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -241,15 +277,39 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
       recorderRef.current?.set(key, event.type === "keydown");
     };
     const onBlur = () => pause();
+    const onVisibility = () => {
+      if (document.hidden) pause();
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
       window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [start, pause]);
+
+  const aim = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+    touchRef.current = { id: event.pointerId, target: Math.round(ratio * pong.FIELD_H) };
+  };
+  const onDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse" || phaseRef.current !== "running") return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    aim(event);
+  };
+  const onDragMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (touchRef.current?.id === event.pointerId) aim(event);
+  };
+  const onDragEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (touchRef.current?.id === event.pointerId) releaseSteer();
+  };
 
   const title = paid
     ? "Paddle Duel: ranked vault run"
@@ -305,8 +365,14 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
               <Lcd value={seconds} digits={3} label="Seconds left" />
             </div>
           </div>
-          <div className="stage">
-            <canvas ref={canvasRef} className="sunken" aria-hidden />
+          <div
+            className={`stage stage--fit paddle__stage${phase === "running" ? " touch-surface" : ""}`}
+            onPointerDown={onDragStart}
+            onPointerMove={onDragMove}
+            onPointerUp={onDragEnd}
+            onPointerCancel={onDragEnd}
+          >
+            <canvas ref={canvasRef} className="sunken canvas-fit" aria-hidden />
             {phase === "ready" && bootError && (
               <div className="dialog" role="dialog" aria-labelledby="paddle-boot">
                 <div className="win__title">
@@ -337,8 +403,9 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
                 </div>
                 <div className="dialog__body">
                   <p>Two minutes. Move your paddle and send the ball past the computer.</p>
+                  <p className="touch-only">Drag up and down on the court. Your paddle follows your finger.</p>
                   <button type="button" className="btn btn--primary btn--big" onClick={start} autoFocus>
-                    Start (Enter)
+                    Start <span className="kbd-hint">(Enter)</span>
                   </button>
                 </div>
               </div>
@@ -351,7 +418,7 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
                 <div className="dialog__body">
                   <p>The clock is stopped. Free play only: tournament runs will not pause.</p>
                   <button type="button" className="btn btn--primary" onClick={start} autoFocus>
-                    Resume (Esc)
+                    Resume <span className="kbd-hint">(Esc)</span>
                   </button>
                 </div>
               </div>
@@ -374,9 +441,7 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
           <p className="paddle__meta">
             <span>Opponent {cpu}</span>
             <span>Longest rally {rally}</span>
-          </p>
-          <p className="touch-note">Paddle Duel needs a keyboard. Touch controls are not available yet.</p>
-        </div>
+          </p>        </div>
         <div className="win__statusbar">
           <span>Seed {seed ? `${seed.slice(0, 8)}…${seed.slice(-4)}` : "…"}</span>
           <span>Rules {pong.PADDLE_RULESET_ID}</span>
@@ -390,7 +455,8 @@ export function PaddleGame({ paid }: { paid?: PaidTicket }) {
             <h2 id="paddle-controls-title">Controls</h2>
           </div>
           <div className="win__body">
-            <table className="controls-table">
+            <p className="touch-help touch-only">Drag up and down anywhere on the court. Your paddle slides toward your finger.</p>
+            <table className="controls-table keys-only">
               <tbody>
                 <tr>
                   <td>

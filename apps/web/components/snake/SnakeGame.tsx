@@ -2,7 +2,7 @@
 
 import "./snake.css";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { parseSeedHex, snake } from "@skill-arena/engine";
 import { fetchTodayChallenge, saveFreeRun, verifyFreeRun } from "../../lib/arena-api";
 import { prepareCanvas } from "../../lib/blockfall-render";
@@ -10,11 +10,12 @@ import { loadPlayerName, savePlayerName } from "../../lib/local-scores";
 import { formatDay, NAME_PATTERN, utcDay, type ChallengeKind } from "../../lib/scores";
 import { drawSnake, SNAKE_CELL } from "../../lib/snake-render";
 import { submitPaidRun, type PaidTicket } from "../../lib/vault-api";
-import { CheckIcon, CloseIcon, CrossIcon, KeycapIcon, SnakeIcon } from "../icons";
+import { CheckIcon, CloseIcon, CrossIcon, KeycapIcon, PadArrowIcon, SnakeIcon, type PadDirection } from "../icons";
 import { Lcd } from "../Lcd";
 import { MuteButton } from "../MuteButton";
 import { PaidResult } from "../paid/PaidResult";
 import { useSound } from "../SoundProvider";
+import { PadButton } from "../touch/PadButton";
 
 type Game = InstanceType<typeof snake.SnakeGame>;
 type Recorder = InstanceType<typeof snake.SnakeInputRecorder>;
@@ -34,6 +35,23 @@ const KEYMAP: Record<string, snake.Dir> = {
   KeyS: snake.Dir.Down,
   KeyA: snake.Dir.Left,
 };
+
+/** Finger travel in CSS pixels that counts as one swipe. */
+const SWIPE_PX = 24;
+
+const PAD: readonly { dir: snake.Dir; icon: PadDirection; label: string }[] = [
+  { dir: snake.Dir.Up, icon: "up", label: "Turn up" },
+  { dir: snake.Dir.Left, icon: "left", label: "Turn left" },
+  { dir: snake.Dir.Down, icon: "down", label: "Turn down" },
+  { dir: snake.Dir.Right, icon: "right", label: "Turn right" },
+];
+
+interface Swipe {
+  id: number;
+  x: number;
+  y: number;
+  last: snake.Dir | null;
+}
 
 interface RunOutcome {
   verdict: "checking" | "verified" | "rejected";
@@ -260,13 +278,45 @@ export function SnakeGame({ paid }: { paid?: PaidTicket }) {
       recorderRef.current?.press(dir);
     };
     const onBlur = () => pause();
+    const onVisibility = () => {
+      if (document.hidden) pause();
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [start, pause]);
+
+  const turn = useCallback((dir: snake.Dir) => {
+    if (phaseRef.current === "running") recorderRef.current?.press(dir);
+  }, []);
+
+  const swipeRef = useRef<Swipe | null>(null);
+  const onSwipeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse" || phaseRef.current !== "running") return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    swipeRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, last: null };
+  };
+  const onSwipeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const swipe = swipeRef.current;
+    if (!swipe || swipe.id !== event.pointerId) return;
+    const dx = event.clientX - swipe.x;
+    const dy = event.clientY - swipe.y;
+    if (Math.abs(dx) < SWIPE_PX && Math.abs(dy) < SWIPE_PX) return;
+    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? snake.Dir.Right : snake.Dir.Left) : dy > 0 ? snake.Dir.Down : snake.Dir.Up;
+    swipe.x = event.clientX;
+    swipe.y = event.clientY;
+    if (dir === swipe.last) return;
+    swipe.last = dir;
+    turn(dir);
+  };
+  const onSwipeEnd = () => {
+    swipeRef.current = null;
+  };
 
   const title = paid
     ? "Snake: ranked vault run"
@@ -322,8 +372,14 @@ export function SnakeGame({ paid }: { paid?: PaidTicket }) {
               <Lcd value={seconds} digits={3} label="Seconds left" />
             </div>
           </div>
-          <div className="stage">
-            <canvas ref={canvasRef} className="sunken" aria-hidden />
+          <div
+            className={`stage stage--fit${phase === "running" ? " touch-surface" : ""}`}
+            onPointerDown={onSwipeStart}
+            onPointerMove={onSwipeMove}
+            onPointerUp={onSwipeEnd}
+            onPointerCancel={onSwipeEnd}
+          >
+            <canvas ref={canvasRef} className="sunken canvas-fit" aria-hidden />
             {phase === "ready" && bootError && (
               <div className="dialog" role="dialog" aria-labelledby="snake-boot">
                 <div className="win__title">
@@ -354,8 +410,9 @@ export function SnakeGame({ paid }: { paid?: PaidTicket }) {
                 </div>
                 <div className="dialog__body">
                   <p>Eat apples to grow longer. The edges wrap around, so the only way to lose is to run into yourself.</p>
+                  <p className="touch-only">Swipe on the board or use the arrow pad to turn.</p>
                   <button type="button" className="btn btn--primary btn--big" onClick={start} autoFocus>
-                    Start (Enter)
+                    Start <span className="kbd-hint">(Enter)</span>
                   </button>
                 </div>
               </div>
@@ -368,7 +425,7 @@ export function SnakeGame({ paid }: { paid?: PaidTicket }) {
                 <div className="dialog__body">
                   <p>The snake is waiting. Free play only: ranked vault runs do not pause.</p>
                   <button type="button" className="btn btn--primary" onClick={start} autoFocus>
-                    Resume (Esc)
+                    Resume <span className="kbd-hint">(Esc)</span>
                   </button>
                 </div>
               </div>
@@ -394,7 +451,13 @@ export function SnakeGame({ paid }: { paid?: PaidTicket }) {
               Speed {level}/{snake.MAX_LEVEL}
             </span>
           </p>
-          <p className="touch-note">Snake needs a keyboard. Touch controls are not available yet.</p>
+          <div className="pad pad--arrows touch-only" role="group" aria-label="Arrow pad">
+            {PAD.map(({ dir, icon, label }) => (
+              <PadButton key={icon} label={label} style={{ gridArea: icon }} onChange={(down) => down && turn(dir)}>
+                <PadArrowIcon dir={icon} />
+              </PadButton>
+            ))}
+          </div>
         </div>
         <div className="win__statusbar">
           <span>Seed {seed ? `${seed.slice(0, 8)}…${seed.slice(-4)}` : "…"}</span>
@@ -409,7 +472,8 @@ export function SnakeGame({ paid }: { paid?: PaidTicket }) {
             <h2 id="snake-controls-title">Controls</h2>
           </div>
           <div className="win__body">
-            <table className="controls-table">
+            <p className="touch-help touch-only">Swipe on the board to turn, or tap the arrow pad under it.</p>
+            <table className="controls-table keys-only">
               <tbody>
                 <tr>
                   <td>
