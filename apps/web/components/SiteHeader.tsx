@@ -4,13 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { TrophyIcon } from "./icons";
 import { MuteButton } from "./MuteButton";
-import { WalletButton } from "./wallet/WalletButton";
 
 const TABS = [
-  { href: "/", label: "Lobby" },
-  { href: "/vaults", label: "Daily vaults" },
-  { href: "/leaderboard", label: "Leaderboard" },
-  { href: "/fair-play", label: "Fair play" },
+  { href: "/", label: "Play" },
+  { href: "/fair-play", label: "How it works" },
 ] as const;
 
 function isActive(pathname: string, href: string): boolean {
@@ -23,15 +20,14 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="page site-header__top">
-        <Link href="/" className="wordmark" aria-label="Seedrush lobby">
+        <Link href="/" className="wordmark" aria-label="Hidden Checkers home">
           <TrophyIcon size={32} />
           <span>
-            <span className="wordmark__text">Seedrush</span>
-            <span className="wordmark__sub">Same seed for everyone. Top three take the vault.</span>
+            <span className="wordmark__text">Hidden Checkers</span>
+            <span className="wordmark__sub">See enemies when you get close · pay to peek</span>
           </span>
         </Link>
         <div className="wallet-slot">
-          <WalletButton />
           <MuteButton />
         </div>
       </div>

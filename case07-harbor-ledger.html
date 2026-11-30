@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Case 07: The Harbor Ledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Special+Elite&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --navy: #0a1220;
+      --teal: #0d2a32;
+      --amber: #e8b84a;
+      --amber-dim: #a67c2a;
+      --evidence: #c62828;
+      --paper: #d8c9a8;
+      --ink: #e8e0d0;
+      --panel: #0c1524;
+      --border: #2a3a4e;
+      --font: "Special Elite", "Courier New", Courier, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--navy);
+      color: var(--ink);
+      font-family: var(--font);
+      overflow: hidden;
+    }
+    #app {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      height: 100%;
+      max-height: 100dvh;
+    }
+    #caption {
+      background: #000;
+      border-bottom: 2px solid var(--amber-dim);
+      padding: 10px 14px 12px;
+      min-height: 64px;
+      max-height: 28vh;
+      overflow: auto;
+    }
+    #caption-text {
+      margin: 0;
+      color: var(--amber);
+      font-size: clamp(13px, 2.4vw, 16px);
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    #caption-text .cursor {
+      display: inline-block;
+      width: 0.55em;
+      color: var(--amber);
+      animation: blink 1s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      #caption-text .cursor { animation: none; opacity: 1; }
+      .title-card { transition: none !important; }
+    }
+    #main {
+      display: grid;
+      grid-template-columns: 1fr minmax(220px, 300px);
+      min-height: 0;
+    }
+    @media (max-width: 780px) {
+      #main {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+      }
+      #side {
+        max-height: 38vh;
+        border-left: none;
+        border-top: 2px solid var(--border);
+      }
+    }
+    #viewport-wrap {
+      position: relative;
+      min-height: 0;
+      background: #05080f;
+    }
+    #game {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    #hint {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      margin: 0;
+      padding: 6px 8px;
+      background: rgba(0,0,0,0.72);
+      border: 1px solid var(--border);
+      color: var(--paper);
+      font-size: 11px;
+      pointer-events: none;
+    }
+    #hint.hidden { display: none; }
+    #side {
+      background: var(--panel);
+      border-left: 2px solid var(--border);
+      padding: 12px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #side h1 {
+      margin: 0;
+      color: var(--amber);
+      font-size: 15px;
+      font-weight: normal;
+      letter-spacing: 0.02em;
+    }
+    #status {
+      margin: 0;
+      color: var(--paper);
+      font-size: 12px;
+    }
+    #log-title {
+      margin: 8px 0 4px;
+      color: var(--amber-dim);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    #case-log {
+      flex: 1;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      font-size: 12px;
+      color: var(--ink);
+      min-height: 80px;
+    }
+    #case-log li {
+      margin: 0 0 8px;
+      padding-left: 10px;
+      border-left: 2px solid var(--evidence);
+      line-height: 1.35;
+    }
+    #case-log li.key { border-left-color: var(--amber); }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--amber-dim);
+      background: #152033;
+      color: var(--amber);
+      font-family: var(--font);
+      font-size: 13px;
+      padding: 10px 12px;
+      cursor: pointer;
+      width: 100%;
+      text-align: left;
+    }
+    .btn:hover, .btn:focus-visible {
+      background: #1e2f4a;
+      border-color: var(--amber);
+      outline: none;
+    }
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .btn--primary {
+      background: #3a1a1a;
+      border-color: var(--evidence);
+      color: #ffc9c9;
+    }
+    .btn--primary:hover:not(:disabled) {
+      background: #4a2222;
+    }
+    .btn-row { display: grid; gap: 8px; }
+    #overlay-ui {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.82);
+      z-index: 20;
+      padding: 16px;
+    }
+    #overlay-ui.open { display: flex; }
+    .overlay-card {
+      width: min(520px, 100%);
+      background: #0a1018;
+      border: 2px solid var(--amber-dim);
+      padding: 20px;
+    }
+    .overlay-card h2 {
+      margin: 0 0 10px;
+      color: var(--amber);
+      font-size: 20px;
+      font-weight: normal;
+    }
+    .overlay-card p {
+      margin: 0 0 14px;
+      color: var(--paper);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .title-card {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      z-index: 5;
+      opacity: 1;
+      transition: opacity 1.1s ease;
+      pointer-events: none;
+    }
+    .title-card.fade { opacity: 0; }
+    .title-card h2 {
+      margin: 0;
+      color: var(--amber);
+      font-size: clamp(18px, 4vw, 28px);
+      font-weight: normal;
+      text-align: center;
+      padding: 0 16px;
+    }
+    .title-card .sub {
+      display: block;
+      margin-top: 10px;
+      color: var(--paper);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header id="caption" aria-live="polite">
+      <p id="caption-text"><span class="cursor">▌</span></p>
+    </header>
+    <div id="main">
+      <div id="viewport-wrap">
+        <canvas id="game" aria-label="Case 07 game view"></canvas>
+        <div id="title-card" class="title-card" aria-hidden="true">
+          <h2 id="title-card-text">Case 07</h2>
+        </div>
+        <p id="hint">Click to walk. Glints are clues.</p>
+      </div>
+      <aside id="side">
+        <h1>Case 07: The Harbor Ledger</h1>
+        <p id="status">Scene — · clues —</p>
+        <p id="log-title">Case log</p>
+        <ul id="case-log"></ul>
+        <div class="btn-row" id="actions"></div>
+      </aside>
+    </div>
+  </div>
+  <div id="overlay-ui" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+    <div class="overlay-card">
+      <h2 id="overlay-title">Accusation</h2>
+      <p id="overlay-body"></p>
+      <div class="btn-row" id="overlay-actions"></div>
+    </div>
+  </div>
+
+  <script>
+(function () {
+  "use strict";
+
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const WORLD = { w: 48, h: 32 };
+  const CLUE_RADIUS = 5;
+
+  // ---------- typing caption ----------
+  const captionEl = document.getElementById("caption-text");
+  let typeToken = 0;
+  function typeLine(text, speed) {
+    const sp = reduceMotion ? 0 : (speed || 18);
+    const my = ++typeToken;
+    return new Promise((resolve) => {
+      if (sp === 0) {
+        captionEl.innerHTML = escapeHtml(text) + '<span class="cursor">▌</span>';
+        resolve();
+        return;
+      }
+      let i = 0;
+      captionEl.innerHTML = '<span class="cursor">▌</span>';
+      const tick = () => {
+        if (my !== typeToken) return;
+        i++;
+        captionEl.innerHTML = escapeHtml(text.slice(0, i)) + '<span class="cursor">▌</span>';
+        if (i >= text.length) resolve();
+        else setTimeout(tick, sp);
+      };
+      tick();
+    });
+  }
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // ---------- sprite factories (16x24) ----------
+  function makeCharacterTexture(kind) {
+    const c = document.createElement("canvas");
+    c.width = 16;
+    c.height = 24;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 16, 24);
+    if (kind === "detective") {
+      // fedora
+      g.fillStyle = "#1a1a1a";
+      g.fillRect(3, 1, 10, 3);
+      g.fillRect(2, 3, 12, 2);
+      // head
+      g.fillStyle = "#c4a882";
+      g.fillRect(5, 5, 6, 5);
+      // coat
+      g.fillStyle = "#5a3a22";
+      g.fillRect(3, 10, 10, 10);
+      // red tie
+      g.fillStyle = "#b01c1c";
+      g.fillRect(7, 10, 2, 6);
+      // legs
+      g.fillStyle = "#2a2a2a";
+      g.fillRect(4, 20, 3, 4);
+      g.fillRect(9, 20, 3, 4);
+    } else {
+      // Okoro — maroon hat, blue coat
+      g.fillStyle = "#6b1e2a";
+      g.fillRect(3, 1, 10, 3);
+      g.fillRect(2, 3, 12, 2);
+      g.fillStyle = "#b8926a";
+      g.fillRect(5, 5, 6, 5);
+      g.fillStyle = "#1e3a6e";
+      g.fillRect(3, 10, 10, 10);
+      g.fillStyle = "#d8c9a8";
+      g.fillRect(7, 11, 2, 3);
+      g.fillStyle = "#1a1a1a";
+      g.fillRect(4, 20, 3, 4);
+      g.fillRect(9, 20, 3, 4);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeClueTexture(kind) {
+    const c = document.createElement("canvas");
+    c.width = 16;
+    c.height = 16;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 16, 16);
+    if (kind === "paper" || kind === "note" || kind === "stub" || kind === "receipt" || kind === "log" || kind === "manifest" || kind === "page") {
+      g.fillStyle = "#d8c9a8";
+      g.fillRect(2, 1, 12, 14);
+      g.fillStyle = "#a89060";
+      g.fillRect(4, 4, 8, 1);
+      g.fillRect(4, 7, 7, 1);
+      g.fillRect(4, 10, 8, 1);
+      if (kind === "stub" || kind === "receipt") {
+        g.fillStyle = "#c62828";
+        g.fillRect(10, 2, 3, 3);
+      }
+    } else if (kind === "cufflink") {
+      g.fillStyle = "#c0a060";
+      g.beginPath();
+      g.arc(8, 8, 5, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#3a2a10";
+      g.fillRect(5, 7, 6, 2);
+    } else if (kind === "safe") {
+      g.fillStyle = "#4a5560";
+      g.fillRect(2, 3, 12, 11);
+      g.fillStyle = "#e8b84a";
+      g.beginPath();
+      g.arc(8, 9, 2, 0, Math.PI * 2);
+      g.fill();
+    } else if (kind === "crate") {
+      g.fillStyle = "#6b4a28";
+      g.fillRect(1, 2, 14, 12);
+      g.strokeStyle = "#d8c9a8";
+      g.strokeRect(2, 4, 12, 8);
+      g.fillStyle = "#d8c9a8";
+      g.fillRect(3, 7, 10, 2);
+    } else if (kind === "prints") {
+      g.fillStyle = "#2a2010";
+      g.fillRect(3, 2, 4, 6);
+      g.fillRect(9, 8, 4, 6);
+    } else if (kind === "matchbook") {
+      g.fillStyle = "#1a3040";
+      g.fillRect(4, 2, 8, 12);
+      g.fillStyle = "#e8b84a";
+      g.fillRect(6, 5, 4, 3);
+    } else if (kind === "coat") {
+      g.fillStyle = "#8a6a4a";
+      g.fillRect(3, 2, 10, 12);
+      g.fillStyle = "#d8c9a8";
+      g.fillRect(5, 4, 6, 2);
+    } else {
+      g.fillStyle = "#d8c9a8";
+      g.fillRect(3, 3, 10, 10);
+    }
+    // amber glint pixel
+    g.fillStyle = "#e8b84a";
+    g.fillRect(12, 1, 2, 2);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  // ---------- levels as data ----------
+  const LEVELS = [
+    {
+      id: "office",
+      title: "Chapter 1 — The Office",
+      nextLabel: "Go to Pier 9 →",
+      intro: "Ines Maro kept Pier 9 honest. At 11:40 she vanished with her ledger. Rain on the glass, rain on the docks, rain on every guilty conscience. Okoro says start at her office. Empty, but heavy with questions.",
+      outro: "Four scraps. One note that bites. O.K. wanted those books. The safe didn't fight back. Someone walked in like they owned the night.",
+      okoro: "Office first, Inspector. Paper lies slower than people.",
+      buildBackground: buildOffice,
+      bounds: { xMin: -20, xMax: 20, yMin: -12, yMax: 12 },
+      clues: [
+        { id: "ferry", key: true, x: -14, y: 8, kind: "stub", name: "Ferry stub", line: "Kern Line ferry stub. Timestamp 11:40. Same minute she vanished. Coincidence is for tourists." },
+        { id: "cuff", key: false, x: 12, y: -6, kind: "cufflink", name: "Anchor cufflink", line: "Anchor cufflink. Initials T.V. Nobody drops a cufflink by accident. Nobody smart." },
+        { id: "note", key: true, x: 2, y: 2, kind: "note", name: "Desk pad note", line: "Desk pad: \"O.K. wants the Pier 9 books. Don't hand them over.\" There's the quiet name. Loud motives lie. Quiet ones add up." },
+        { id: "safe", key: false, x: -8, y: -8, kind: "safe", name: "Opened safe", line: "Safe cracked clean. No scratches. Either a key… or a handshake." },
+      ],
+    },
+    {
+      id: "pier",
+      title: "Chapter 2 — Pier 9",
+      nextLabel: "Go to The Gull Club →",
+      intro: "Pier 9 smells like tar and broken promises. The fog rolls in like a bad alibi. Ines walked these planks every night. Tonight the planks walk back.",
+      outro: "Roth was sent on break by a woman from head office. Manifest says I. Moreau. Kern stencil on the crate. The night had a script.",
+      okoro: "Watch the water, Inspector. Secrets float before they sink.",
+      buildBackground: buildPier,
+      bounds: { xMin: -22, xMax: 22, yMin: -14, yMax: 12 },
+      clues: [
+        { id: "log", key: true, x: -16, y: -4, kind: "log", name: "Guard log", line: "Guard log: Roth sent on break at 11:30 by \"a woman from head office.\" Pawns don't write the play. They just leave the door open." },
+        { id: "manifest", key: false, x: 6, y: 6, kind: "manifest", name: "Passenger manifest", line: "Manifest lists passenger \"I. Moreau.\" Close enough to Maro if you want it to be." },
+        { id: "crate", key: false, x: 16, y: -8, kind: "crate", name: "Kern crate", line: "Crate stencil: KERN MARITIME. Money leaves fingerprints. Shipping leaves stencils." },
+        { id: "prints", key: false, x: -4, y: -10, kind: "prints", name: "Boot prints", line: "Size-44 prints in tar. Roth's boots. He was here — then he wasn't." },
+      ],
+    },
+    {
+      id: "club",
+      title: "Chapter 3 — The Gull Club",
+      nextLabel: "Make the accusation →",
+      intro: "The Gull Club: burgundy lies and pink neon honesty. Jazz under the rain. If Verrin has a conscience, it drinks here.",
+      outro: "Vance had a receipt at 11:15. Alibi with a tip. The ledger page points to Warehouse 4. Ines left a trail for the living.",
+      okoro: "Smile for the neon, Inspector. Then follow the ash.",
+      buildBackground: buildClub,
+      bounds: { xMin: -20, xMax: 20, yMin: -12, yMax: 12 },
+      clues: [
+        { id: "receipt", key: false, x: -12, y: 6, kind: "receipt", name: "Vance receipt", line: "Vance receipt, 11:15, tip included. The loud suspect was buying drinks while the quiet one moved cargo." },
+        { id: "match", key: true, x: 10, y: 4, kind: "matchbook", name: "Matchbook", line: "Matchbook: a gull and \"O.K.\" Odile Kern doesn't need to shout. She initials the night." },
+        { id: "page", key: true, x: 0, y: -8, kind: "page", name: "Torn ledger page", line: "Torn page: \"Kern ships ghost cargo. Warehouse 4. If I vanish, look up.\" She knew. She wrote it for us." },
+        { id: "coat", key: false, x: 14, y: -4, kind: "coat", name: "Coat-check stub", line: "Coat-check: fur coat, 11:20 to 12:05. Enough time to erase a bookkeeper and return for dessert." },
+      ],
+    },
+  ];
+
+  // ---------- background builders ----------
+  function addRect(group, x, y, w, h, color, z) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })
+    );
+    m.position.set(x, y, z || 0);
+    group.add(m);
+    return m;
+  }
+
+  function buildOffice(group, anim) {
+    addRect(group, 0, 0, WORLD.w, WORLD.h, 0x0d2a32, -10);
+    // window shaft
+    const shaft = addRect(group, 10, 4, 8, 22, 0x3a6a7a, -9);
+    shaft.material.opacity = 0.22;
+    shaft.material.transparent = true;
+    anim.push((t) => {
+      shaft.material.opacity = 0.16 + Math.sin(t * 1.2) * 0.06;
+    });
+    // rug
+    addRect(group, 0, -2, 14, 10, 0x3a1a22, -8);
+    // desk
+    addRect(group, 0, 1, 10, 4, 0x4a3020, -7);
+    addRect(group, 0, 3.2, 10, 0.6, 0x2a1a10, -6);
+    // chair
+    addRect(group, 0, -3, 3, 3, 0x2a2018, -7);
+    // shelf
+    addRect(group, -16, 4, 6, 12, 0x3a2a1a, -7);
+    addRect(group, -16, 8, 5, 0.4, 0x5a4030, -6);
+    addRect(group, -16, 4, 5, 0.4, 0x5a4030, -6);
+    // crate
+    addRect(group, 16, -8, 5, 5, 0x5a3a20, -7);
+    // open safe
+    addRect(group, -8, -8, 4, 4, 0x4a5560, -7);
+    addRect(group, -6.5, -8, 1.2, 3.2, 0x2a3038, -6);
+  }
+
+  function buildPier(group, anim) {
+    addRect(group, 0, 6, WORLD.w, WORLD.h * 0.55, 0x0a1528, -10);
+    // moon
+    const moon = addRect(group, 14, 10, 5, 5, 0xd8d0b0, -9);
+    const glow = addRect(group, 14, 10, 9, 9, 0x8899aa, -9.5);
+    glow.material.opacity = 0.25;
+    glow.material.transparent = true;
+    // ship silhouette
+    addRect(group, -10, 8, 16, 4, 0x050810, -8);
+    addRect(group, -14, 10, 3, 5, 0x050810, -8);
+    // water
+    addRect(group, 0, -10, WORLD.w, 14, 0x0a2030, -10);
+    const ripples = [];
+    for (let i = 0; i < 8; i++) {
+      const r = addRect(group, -18 + i * 5, -8 - (i % 3), 4, 0.15, 0x3a6a7a, -8);
+      r.material.opacity = 0.35;
+      r.material.transparent = true;
+      ripples.push(r);
+    }
+    anim.push((t) => {
+      ripples.forEach((r, i) => {
+        r.position.x = ((-20 + i * 5 + t * (0.8 + i * 0.05)) % 44) - 22;
+        r.material.opacity = 0.25 + Math.sin(t * 2 + i) * 0.1;
+      });
+    });
+    // pier deck
+    addRect(group, 0, -2, WORLD.w, 10, 0x3a2a18, -9);
+    for (let i = -10; i <= 10; i++) {
+      addRect(group, i * 2.2, -2, 0.12, 10, 0x2a1a10, -8);
+    }
+    // lamps
+    const lamps = [];
+    [-14, 0, 14].forEach((x) => {
+      addRect(group, x, 2, 0.5, 6, 0x222222, -6);
+      const light = addRect(group, x, 5.5, 3.5, 3.5, 0xe8b84a, -7);
+      light.material.opacity = 0.35;
+      light.material.transparent = true;
+      lamps.push(light);
+    });
+    anim.push((t) => {
+      lamps.forEach((l, i) => {
+        l.material.opacity = 0.28 + Math.sin(t * 8 + i * 2.1) * 0.08 + (Math.random() * 0.02);
+      });
+    });
+    // fog bands
+    const fog1 = addRect(group, -5, 0, 30, 3, 0x8899aa, -5);
+    fog1.material.opacity = 0.12;
+    fog1.material.transparent = true;
+    const fog2 = addRect(group, 8, -4, 28, 2.5, 0xaabbcc, -5);
+    fog2.material.opacity = 0.1;
+    fog2.material.transparent = true;
+    anim.push((t) => {
+      fog1.position.x = Math.sin(t * 0.15) * 6;
+      fog2.position.x = Math.cos(t * 0.12) * 8;
+    });
+  }
+
+  function buildClub(group, anim) {
+    addRect(group, 0, 0, WORLD.w, WORLD.h, 0x2a0a18, -10);
+    // stage
+    addRect(group, 0, 8, 18, 6, 0x1a0810, -9);
+    const spot = addRect(group, 0, 9, 8, 8, 0xe8b84a, -8);
+    spot.material.opacity = 0.2;
+    spot.material.transparent = true;
+    anim.push((t) => {
+      spot.material.opacity = 0.14 + Math.sin(t * 2) * 0.08;
+    });
+    // curtains
+    addRect(group, -12, 8, 4, 10, 0x6b1020, -8);
+    addRect(group, 12, 8, 4, 10, 0x6b1020, -8);
+    // tables
+    [[-10, -2], [-2, -6], [8, -2], [4, 2]].forEach(([x, y]) => {
+      addRect(group, x, y, 4, 4, 0x3a1520, -8);
+      const candle = addRect(group, x, y + 0.5, 0.8, 0.8, 0xffcc66, -7);
+      candle.material.opacity = 0.7;
+      candle.material.transparent = true;
+      anim.push((t) => {
+        candle.material.opacity = 0.5 + Math.sin(t * 6 + x) * 0.2;
+      });
+    });
+    // neon sign
+    const neon = addRect(group, 0, 12, 14, 2.2, 0xff66aa, -6);
+    neon.material.opacity = 0.85;
+    neon.material.transparent = true;
+    anim.push((t) => {
+      neon.material.opacity = 0.65 + Math.sin(t * 5) * 0.2;
+    });
+  }
+
+  // ---------- three.js setup ----------
+  const canvas = document.getElementById("game");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x05080f);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+  camera.position.z = 50;
+
+  const worldRoot = new THREE.Group();
+  scene.add(worldRoot);
+  let bgGroup = new THREE.Group();
+  let clueGroup = new THREE.Group();
+  let fxGroup = new THREE.Group();
+  worldRoot.add(bgGroup);
+  worldRoot.add(clueGroup);
+  worldRoot.add(fxGroup);
+
+  const detective = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 3.3),
+    new THREE.MeshBasicMaterial({ map: makeCharacterTexture("detective"), transparent: true })
+  );
+  detective.position.z = 2;
+  worldRoot.add(detective);
+
+  const partner = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 3.3),
+    new THREE.MeshBasicMaterial({ map: makeCharacterTexture("okoro"), transparent: true })
+  );
+  partner.position.set(-3, -2, 1.8);
+  worldRoot.add(partner);
+
+  // flashlight darkness overlay (screen-space quad in front of camera)
+  const darkGeo = new THREE.PlaneGeometry(2, 2);
+  const darkMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    uniforms: {
+      uRes: { value: new THREE.Vector2(1, 1) },
+      uCenter: { value: new THREE.Vector2(0.5, 0.5) },
+      uRadius: { value: 0.22 },
+      uTime: { value: 0 },
+      uReduce: { value: reduceMotion ? 1 : 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform vec2 uRes;
+      uniform vec2 uCenter;
+      uniform float uRadius;
+      uniform float uTime;
+      uniform float uReduce;
+      void main() {
+        vec2 uv = vUv;
+        float aspect = uRes.x / max(uRes.y, 1.0);
+        vec2 p = uv - uCenter;
+        p.x *= aspect;
+        float flicker = uReduce > 0.5 ? 1.0 : (0.96 + 0.04 * sin(uTime * 11.0));
+        float r = uRadius * flicker;
+        float d = length(p);
+        float soft = smoothstep(r, r * 0.45, d);
+        float darkness = mix(0.92, 0.0, soft);
+        vec3 warm = vec3(1.0, 0.9, 0.7);
+        float core = smoothstep(r * 0.55, 0.0, d) * 0.12;
+        vec3 col = mix(vec3(0.02, 0.03, 0.06), warm * core, core);
+        gl_FragColor = vec4(col, darkness);
+      }
+    `,
+  });
+  const darkMesh = new THREE.Mesh(darkGeo, darkMat);
+  darkMesh.frustumCulled = false;
+  darkMesh.renderOrder = 999;
+  scene.add(darkMesh);
+
+  // rain lines
+  const rainCount = 150;
+  const rainPos = new Float32Array(rainCount * 6);
+  const rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+  const rainMat = new THREE.LineBasicMaterial({ color: 0x6a8aaa, transparent: true, opacity: 0.35 });
+  const rain = new THREE.LineSegments(rainGeo, rainMat);
+  rain.position.z = 8;
+  scene.add(rain);
+  const rainState = [];
+  for (let i = 0; i < rainCount; i++) {
+    rainState.push({
+      x: (Math.random() - 0.5) * WORLD.w * 1.2,
+      y: (Math.random() - 0.5) * WORLD.h * 1.2,
+      len: 0.6 + Math.random() * 1.2,
+      spd: 12 + Math.random() * 18,
+    });
+  }
+
+  // ---------- game state ----------
+  let levelIndex = 0;
+  let animFns = [];
+  let clueMeshes = [];
+  let found = new Set();
+  let keyFound = new Set();
+  let allKeys = new Set(["ferry", "note", "log", "match", "page"]);
+  let phase = "title"; // title | play | clearing | done
+  let target = new THREE.Vector2(0, 0);
+  let walking = false;
+  let bob = 0;
+  let facing = 1;
+  let partnerPos = new THREE.Vector2(-3, -2);
+  let pointerDown = false;
+  let chapterClear = false;
+  let clock = new THREE.Clock();
+
+  const statusEl = document.getElementById("status");
+  const logEl = document.getElementById("case-log");
+  const actionsEl = document.getElementById("actions");
+  const hintEl = document.getElementById("hint");
+  const titleCard = document.getElementById("title-card");
+  const titleCardText = document.getElementById("title-card-text");
+  const overlay = document.getElementById("overlay-ui");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayBody = document.getElementById("overlay-body");
+  const overlayActions = document.getElementById("overlay-actions");
+
+  function updateStatus() {
+    const lvl = LEVELS[levelIndex];
+    statusEl.textContent = `Scene ${levelIndex + 1} of 3 · clues ${found.size} of ${lvl.clues.length}`;
+  }
+
+  function addLogEntry(clue) {
+    const li = document.createElement("li");
+    if (clue.key) li.className = "key";
+    li.textContent = clue.name + " — " + clue.line;
+    logEl.prepend(li);
+  }
+
+  function clearActions() {
+    actionsEl.innerHTML = "";
+  }
+
+  function showNextButton(label, onClick) {
+    clearActions();
+    const b = document.createElement("button");
+    b.className = "btn btn--primary";
+    b.type = "button";
+    b.textContent = label;
+    b.addEventListener("click", onClick);
+    actionsEl.appendChild(b);
+  }
+
+  function loadLevel(i) {
+    levelIndex = i;
+    chapterClear = false;
+    phase = "title";
+    found = new Set();
+    animFns = [];
+    clueMeshes.forEach((m) => {
+      clueGroup.remove(m);
+      if (m.geometry) m.geometry.dispose();
+    });
+    clueMeshes = [];
+    while (bgGroup.children.length) {
+      const c = bgGroup.children.pop();
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) c.material.dispose();
+    }
+    clearActions();
+    updateStatus();
+
+    const lvl = LEVELS[i];
+    lvl.buildBackground(bgGroup, animFns);
+
+    lvl.clues.forEach((clue) => {
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.6, 1.6),
+        new THREE.MeshBasicMaterial({ map: makeClueTexture(clue.kind), transparent: true })
+      );
+      mesh.position.set(clue.x, clue.y, 1);
+      mesh.userData.clue = clue;
+      mesh.userData.baseScale = 1;
+      clueGroup.add(mesh);
+      clueMeshes.push(mesh);
+    });
+
+    detective.position.set(0, -4, 2);
+    target.set(0, -4);
+    partnerPos.set(-3, -6);
+    partner.position.set(-3, -6, 1.8);
+
+    titleCard.classList.remove("fade");
+    titleCardText.innerHTML = lvl.title + '<span class="sub">Verrin Harbor Division</span>';
+    titleCard.setAttribute("aria-hidden", "false");
+
+    const fadeMs = reduceMotion ? 200 : 1200;
+    setTimeout(async () => {
+      titleCard.classList.add("fade");
+      titleCard.setAttribute("aria-hidden", "true");
+      await typeLine(lvl.okoro);
+      await wait(reduceMotion ? 200 : 700);
+      await typeLine(lvl.intro);
+      phase = "play";
+    }, fadeMs);
+  }
+
+  function wait(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  function collectClue(mesh) {
+    const clue = mesh.userData.clue;
+    if (found.has(clue.id)) return;
+    found.add(clue.id);
+    if (clue.key) keyFound.add(clue.id);
+    mesh.visible = false;
+
+    // red expanding ring
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.4, 0.55, 24),
+      new THREE.MeshBasicMaterial({ color: 0xc62828, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+    );
+    ring.position.set(mesh.position.x, mesh.position.y, 3);
+    fxGroup.add(ring);
+    const start = performance.now();
+    const animRing = () => {
+      const t = (performance.now() - start) / 600;
+      if (t >= 1) {
+        fxGroup.remove(ring);
+        ring.geometry.dispose();
+        ring.material.dispose();
+        return;
+      }
+      const s = 1 + t * 4;
+      ring.scale.set(s, s, 1);
+      ring.material.opacity = 0.9 * (1 - t);
+      requestAnimationFrame(animRing);
+    };
+    if (!reduceMotion) requestAnimationFrame(animRing);
+    else {
+      fxGroup.remove(ring);
+      ring.geometry.dispose();
+      ring.material.dispose();
+    }
+
+    addLogEntry(clue);
+    updateStatus();
+    typeLine(clue.line);
+
+    const lvl = LEVELS[levelIndex];
+    if (found.size >= lvl.clues.length) {
+      phase = "clearing";
+      chapterClear = true;
+      setTimeout(async () => {
+        await typeLine(lvl.outro);
+        if (levelIndex < LEVELS.length - 1) {
+          showNextButton(lvl.nextLabel, () => loadLevel(levelIndex + 1));
+        } else {
+          showNextButton(lvl.nextLabel, openAccusation);
+        }
+        phase = "play";
+      }, reduceMotion ? 100 : 400);
+    }
+  }
+
+  function openAccusation() {
+    overlay.classList.add("open");
+    overlayTitle.textContent = "Accusation";
+    overlayBody.textContent = "The fog lifts. Three names. One truth. Who made Ines Maro disappear?";
+    overlayActions.innerHTML = "";
+    const suspects = [
+      { id: "vance", name: "Teodor Vance — dock boss" },
+      { id: "kern", name: "Odile Kern — shipping heiress" },
+      { id: "roth", name: "Pavel Roth — night guard" },
+    ];
+    suspects.forEach((s) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn";
+      b.textContent = s.name;
+      b.addEventListener("click", () => accuse(s.id));
+      overlayActions.appendChild(b);
+    });
+  }
+
+  function accuse(id) {
+    const hasAllKeys = ["ferry", "note", "log", "match", "page"].every((k) => keyFound.has(k));
+    // Actually key clues are: ferry (kern line), note (O.K.), log (woman head office), match (O.K.), page (warehouse). 
+    // Win requires Odile + the 3 KEY clues per chapter: note, log, page (design said "all 3 key clues")
+    const threeKeys = keyFound.has("note") && keyFound.has("log") && keyFound.has("page");
+
+    if (id === "kern") {
+      if (threeKeys) {
+        overlayTitle.textContent = "Case closed";
+        overlayBody.textContent =
+          "Odile Kern. Ferry at 11:40. Desk note with her initials. Guard dismissed by a woman from head office. Ledger page: Warehouse 4. We open the door — Ines Maro is alive. Bruised, breathing, ledger still naming names. Three more people. Three more cases. Rain keeps falling. So do we.";
+        overlayActions.innerHTML = "";
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn--primary";
+        b.textContent = "Play again";
+        b.addEventListener("click", () => {
+          overlay.classList.remove("open");
+          keyFound = new Set();
+          logEl.innerHTML = "";
+          loadLevel(0);
+        });
+        overlayActions.appendChild(b);
+        typeLine("Ines alive in Warehouse 4. The ledger still has teeth.");
+      } else {
+        overlayTitle.textContent = "Not enough for a judge";
+        overlayBody.textContent =
+          "Right instinct, but a judge needs proof. Dig for the desk note (O.K.), the guard log (woman from head office), and the torn ledger page (Warehouse 4).";
+        const missing = [];
+        if (!keyFound.has("note")) missing.push("desk pad note in The Office");
+        if (!keyFound.has("log")) missing.push("guard log on Pier 9");
+        if (!keyFound.has("page")) missing.push("torn ledger page at The Gull Club");
+        if (missing.length) overlayBody.textContent += " Still missing: " + missing.join("; ") + ".";
+        overlayActions.innerHTML = "";
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn";
+        b.textContent = "Keep hunting";
+        b.addEventListener("click", () => overlay.classList.remove("open"));
+        overlayActions.appendChild(b);
+      }
+      return;
+    }
+    if (id === "vance") {
+      overlayTitle.textContent = "Wrong man";
+      overlayBody.textContent =
+        "Vance was loud, so he looked guilty. Receipt at 11:15 puts him at the Gull Club. The cufflink was planted — a shiny lie for inspectors who stop thinking when they find initials.";
+      typeLine("Nobody drops a cufflink by accident. Nobody smart.");
+    } else {
+      overlayTitle.textContent = "Wrong man";
+      overlayBody.textContent =
+        "Roth had the safe key and size-44 boots. He was also sent away at 11:30 by a woman from head office. Pawns don't vanish bookkeepers. They take breaks when they're told.";
+      typeLine("Pawns don't write the play. They just leave the door open.");
+    }
+    overlayActions.innerHTML = "";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn";
+    b.textContent = "Accuse someone else";
+    b.addEventListener("click", openAccusation);
+    overlayActions.appendChild(b);
+  }
+
+  // ---------- input ----------
+  const pointer = new THREE.Vector2();
+  const raycaster = new THREE.Raycaster();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+  function eventToWorld(e) {
+    const rect = canvas.getBoundingClientRect();
+    const cx = (e.clientX !== undefined ? e.clientX : e.touches[0].clientX);
+    const cy = (e.clientY !== undefined ? e.clientY : e.touches[0].clientY);
+    pointer.x = ((cx - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((cy - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hit = new THREE.Vector3();
+    raycaster.ray.intersectPlane(plane, hit);
+    return hit;
+  }
+
+  function setTargetFromEvent(e) {
+    if (phase !== "play" && phase !== "clearing") return;
+    const hit = eventToWorld(e);
+    if (!hit) return;
+    const b = LEVELS[levelIndex].bounds;
+    target.x = Math.max(b.xMin, Math.min(b.xMax, hit.x));
+    target.y = Math.max(b.yMin, Math.min(b.yMax, hit.y));
+    walking = true;
+    hintEl.classList.add("hidden");
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    pointerDown = true;
+    canvas.setPointerCapture(e.pointerId);
+    setTargetFromEvent(e);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pointerDown) return;
+    setTargetFromEvent(e);
+  });
+  canvas.addEventListener("pointerup", () => { pointerDown = false; });
+  canvas.addEventListener("pointercancel", () => { pointerDown = false; });
+
+  // ---------- resize ----------
+  function resize() {
+    const wrap = document.getElementById("viewport-wrap");
+    const w = Math.max(1, wrap.clientWidth);
+    const h = Math.max(1, wrap.clientHeight);
+    renderer.setSize(w, h, false);
+    const aspect = w / h;
+    const viewH = WORLD.h;
+    const viewW = viewH * aspect;
+    camera.left = -viewW / 2;
+    camera.right = viewW / 2;
+    camera.top = viewH / 2;
+    camera.bottom = -viewH / 2;
+    camera.updateProjectionMatrix();
+    darkMat.uniforms.uRes.value.set(w, h);
+  }
+  window.addEventListener("resize", resize);
+
+  // ---------- animate ----------
+  function worldToScreenUV(x, y) {
+    const v = new THREE.Vector3(x, y, 0).project(camera);
+    return new THREE.Vector2(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+  }
+
+  function updateRain(dt) {
+    if (reduceMotion) {
+      rain.visible = false;
+      return;
+    }
+    rain.visible = true;
+    const arr = rainGeo.attributes.position.array;
+    for (let i = 0; i < rainCount; i++) {
+      const r = rainState[i];
+      r.y -= r.spd * dt;
+      r.x -= r.spd * 0.15 * dt;
+      if (r.y < -WORLD.h * 0.6) {
+        r.y = WORLD.h * 0.6;
+        r.x = (Math.random() - 0.5) * WORLD.w * 1.2;
+      }
+      const i6 = i * 6;
+      arr[i6] = r.x;
+      arr[i6 + 1] = r.y;
+      arr[i6 + 2] = 8;
+      arr[i6 + 3] = r.x - 0.15;
+      arr[i6 + 4] = r.y - r.len;
+      arr[i6 + 5] = 8;
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+  }
+
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+    const t = clock.elapsedTime;
+    animFns.forEach((fn) => fn(t));
+
+    // move detective
+    const dx = target.x - detective.position.x;
+    const dy = target.y - detective.position.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0.15) {
+      const spd = 10;
+      const step = Math.min(dist, spd * dt);
+      detective.position.x += (dx / dist) * step;
+      detective.position.y += (dy / dist) * step;
+      facing = dx >= 0 ? 1 : -1;
+      detective.scale.x = facing * Math.abs(detective.scale.x || 1);
+      if (Math.abs(detective.scale.x) < 0.1) detective.scale.x = facing;
+      bob += dt * 14;
+      detective.position.z = 2 + Math.abs(Math.sin(bob)) * 0.15;
+      walking = true;
+    } else {
+      walking = false;
+      detective.position.z = 2;
+    }
+    detective.scale.x = facing * 1;
+    detective.scale.y = 1;
+
+    // partner lag follow
+    const px = detective.position.x - facing * 2.4;
+    const py = detective.position.y - 1.6;
+    partnerPos.x += (px - partnerPos.x) * (reduceMotion ? 1 : 0.04);
+    partnerPos.y += (py - partnerPos.y) * (reduceMotion ? 1 : 0.04);
+    partner.position.x = partnerPos.x;
+    partner.position.y = partnerPos.y;
+    partner.scale.x = facing * 1;
+
+    // flashlight follows detective
+    const uv = worldToScreenUV(detective.position.x, detective.position.y + 0.5);
+    darkMat.uniforms.uCenter.value.copy(uv);
+    darkMat.uniforms.uTime.value = t;
+
+    // clue pulse + collect
+    clueMeshes.forEach((m) => {
+      if (!m.visible) return;
+      const pulse = reduceMotion ? 1 : 1 + Math.sin(t * 3 + m.position.x) * 0.08;
+      m.scale.setScalar(pulse);
+      m.material.opacity = reduceMotion ? 1 : 0.75 + Math.sin(t * 4 + m.position.y) * 0.25;
+      const d = Math.hypot(m.position.x - detective.position.x, m.position.y - detective.position.y);
+      if (phase === "play" && d < CLUE_RADIUS) collectClue(m);
+    });
+
+    updateRain(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  // boot
+  resize();
+  typeLine("Case 07: The Harbor Ledger. Verrin never sleeps. It just dims the lights.");
+  setTimeout(() => loadLevel(0), reduceMotion ? 400 : 1600);
+  requestAnimationFrame(frame);
+})();
+  </script>
+</body>
+</html>

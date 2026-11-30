@@ -1,10 +1,5 @@
-import type { Metadata } from "next";
-import { VaultsView } from "../../components/paid/VaultsView";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Daily vaults · Seedrush",
-};
-
-export default function VaultsPage() {
-  return <VaultsView />;
+export default function Page() {
+  redirect("/");
 }
