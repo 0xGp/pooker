@@ -146,10 +146,51 @@ export function fogView(
   return view;
 }
 
+/**
+ * Watcher / guest fog: only pieces that touch an enemy are visible.
+ * Lonely armies stay hidden so spectators never get a full-board dump.
+ */
+export function fogViewGuest(cells: Uint8Array): Uint8Array {
+  const view = cells.slice();
+  for (let i = 0; i < CELLS; i++) {
+    const piece = cells[i]! as Cell;
+    if (piece === 0) continue;
+    const side = sideOf(piece);
+    if (!side) continue;
+    const r = (i / BOARD) | 0;
+    const c = i % BOARD;
+    let touching = false;
+    for (let dr = -1; dr <= 1 && !touching; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const rr = r + dr;
+        const cc = c + dc;
+        if (!inBounds(rr, cc)) continue;
+        const other = cells[idx(rr, cc)]! as Cell;
+        if (other !== 0 && sideOf(other) !== null && sideOf(other) !== side) {
+          touching = true;
+          break;
+        }
+      }
+    }
+    if (!touching) view[i] = 0;
+  }
+  return view;
+}
+
 export function countSide(cells: Uint8Array, side: Side): number {
   let n = 0;
   for (let i = 0; i < CELLS; i++) if (sideOf(cells[i]! as Cell) === side) n++;
   return n;
+}
+
+export interface CiphercheckSnapshot {
+  readonly cells: Uint8Array;
+  readonly turn: Side;
+  readonly winner: Winner;
+  readonly mustContinue: number | null;
+  readonly peekLeft: Record<Side, number>;
+  readonly lastGlimpse: Side | null;
 }
 
 export class CiphercheckMatch {
@@ -169,6 +210,17 @@ export class CiphercheckMatch {
     return new CiphercheckMatch(setup());
   }
 
+  /** Restore authoritative board from SQLite / server snapshot. */
+  static hydrate(snap: CiphercheckSnapshot): CiphercheckMatch {
+    const m = new CiphercheckMatch(snap.cells.slice());
+    m.turn = snap.turn;
+    m.winner = snap.winner;
+    m.mustContinue = snap.mustContinue;
+    m.peekLeft = { player: snap.peekLeft.player, cpu: snap.peekLeft.cpu };
+    m.lastGlimpse = snap.lastGlimpse;
+    return m;
+  }
+
   get state(): CheckState & {
     peekLeft: Record<Side, number>;
     lastGlimpse: Side | null;
@@ -185,9 +237,25 @@ export class CiphercheckMatch {
     };
   }
 
+  toSnapshot(): CiphercheckSnapshot {
+    return {
+      cells: this.cells.slice(),
+      turn: this.turn,
+      winner: this.winner,
+      mustContinue: this.mustContinue,
+      peekLeft: { ...this.peekLeft },
+      lastGlimpse: this.lastGlimpse,
+    };
+  }
+
   /** Board as seen by one seat (fog + optional Glimpse). */
   visibleFor(viewer: Side): Uint8Array {
     return fogView(this.cells, viewer, this.peekLeft[viewer] > 0);
+  }
+
+  /** Guests: only contact pieces (adjacent to an enemy). Far armies stay sealed. */
+  visibleForGuest(): Uint8Array {
+    return fogViewGuest(this.cells);
   }
 
   /**

@@ -5,20 +5,23 @@ import { CheckIcon, TitleCheckIcon } from "../../components/icons";
 import { Window } from "../../components/Window";
 
 export const metadata: Metadata = {
-  title: "How it works · Hidden Checkers",
+  title: "How it works · Pooker",
 };
 
 export default function FairPlayPage() {
   return (
     <div className="lobby">
       <div className="lobby__main">
-        <Window title="How Hidden Checkers works" icon={<TitleCheckIcon />} headingLevel={1} id="fp">
+        <Window title="What is Pooker?" icon={<TitleCheckIcon />} headingLevel={1} id="fp">
           <div className="prose">
-            <h3>The idea</h3>
+            <h3>The game</h3>
             <p>
-              It&apos;s normal checkers, but you can&apos;t see far-away enemy pieces. Get next to them and they show
-              up. Or spend coins to peek at the middle of the board for one turn.
+              <strong>Pooker</strong> is fog-of-war checkers. You always see your pieces. Enemy pieces stay
+              hidden until you get next to them — or you spend coins to <strong>Peek</strong> at the middle of
+              the board for one turn (they get told you looked).
             </p>
+            <h3>How to win</h3>
+            <p>Capture or trap every enemy piece. Same draughts rules: forced jumps, kings on the back row.</p>
             <h3>Fair play</h3>
             <ul className="check-list">
               <li>
@@ -31,15 +34,15 @@ export default function FairPlayPage() {
               </li>
               <li>
                 <CheckIcon />
-                <span>Paying to peek tells the other player you looked</span>
+                <span>Paying to Peek notifies the other player</span>
               </li>
               <li>
                 <CheckIcon />
-                <span>People watching should not see every hidden piece</span>
+                <span>Watchers never see the full hidden army</span>
               </li>
             </ul>
             <p className="fair-play__link">
-              <Link href="/">Back to the game</Link>
+              <Link href="/">Back to Pooker</Link>
             </p>
           </div>
         </Window>

@@ -7,8 +7,9 @@ import { SiteHeader } from "../components/SiteHeader";
 import { SoundProvider } from "../components/SoundProvider";
 
 export const metadata: Metadata = {
-  title: "Hidden Checkers",
-  description: "Checkers where far pieces stay hidden until you get close. Pay coins to peek.",
+  title: "Pooker",
+  description:
+    "Pooker — fog-of-war checkers. Far pieces stay hidden until you get close, or pay to Peek. Play online or vs Computer.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -19,13 +20,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div className="testnet-strip" role="note">
             <div className="page">
               <span className="badge">Play</span>
-              <span>Hidden Checkers · coins are practice only · not real money.</span>
+              <span>Pooker · coins are practice only · not real money.</span>
             </div>
           </div>
           <SiteHeader />
           <main className="page">{children}</main>
           <footer className="page site-footer">
-            Hidden Checkers · Engine v{ENGINE_VERSION} · Practice coins only.
+            Pooker · Engine v{ENGINE_VERSION} · Practice coins only.
           </footer>
         </SoundProvider>
       </body>

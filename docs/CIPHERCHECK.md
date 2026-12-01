@@ -1,6 +1,7 @@
-# Ciphercheck — Multiplayer Fog Checkers + Messaging (Season 5)
+# Ciphercheck → **Pooker** (Season 5)
 
-**Status:** Flagship checkers lane — multiplayer incomplete-info draughts.  
+**Product name:** Pooker (see `docs/POOKER.md`).  
+**Status:** Flagship fog draughts — multiplayer + Peek + chat.  
 **Play:** `/`  
 **Deadline:** 14 Dec 2026 AOE.
 
@@ -90,10 +91,28 @@ Season 5 money (optional Act 2): stake in **cUSDT / ERC-7984**; pot split on win
 
 ---
 
+## Backend (SQLite + worker)
+
+| Piece | Role |
+| --- | --- |
+| `cc_devices` | Auto wallet + name per device; export key with device secret |
+| `cc_matches` / `cc_seats` | Authoritative board; fog views only to clients |
+| `cc_queue` | Random online PvP matchmaking |
+| `cc_chat` | Table (public) + whisper (peer-only) |
+| `cc_money_intents` | Peek / stake queue → Sepolia later |
+| Worker | `pnpm --filter @skill-arena/web worker` pairs queue + expires stale |
+
+**Modes:** random PvP · invite PvP · vs Computer (house/dev wallet) · guest watch (fog).
+
+**Randomness:** seating uses OS CSPRNG (`randomInt`) today. On Sepolia, prefer **`FHE.rand`** for seat / first-move — unbiasable and verifiable under encryption, stronger fairness story than client `Math.random` or a trust-me server seed alone.
+
 ## Build status
 
 - [x] Local fog engine + CPU / hotseat P2  
 - [x] Clear UX + judge litmus copy  
 - [x] Table chat + sealed whisper mock  
-- [ ] Sepolia `Ciphercheck.sol` vision + move  
-- [ ] Real websocket multipath + session keys  
+- [x] SQLite: devices, matches, seats, moves, chat, queue, money_intents  
+- [x] Device register / export wallet · random queue · SSE events · worker tick  
+- [x] Multiplayer backend tests (`pnpm --filter @skill-arena/web test`)  
+- [ ] Wire UI to SQLite API (drop pure client hotseat for online)  
+- [ ] Sepolia `Ciphercheck.sol` vision + encrypted Peek/stake 

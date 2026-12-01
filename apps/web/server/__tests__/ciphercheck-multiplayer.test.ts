@@ -1,0 +1,244 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { exportPrivateKey, registerDevice } from "../cc-identity";
+import { enqueueRandom, pairWaitingPlayers, workerTick } from "../cc-matchmaking";
+import {
+  applySeatMove,
+  castPeek,
+  createMatch,
+  getMatchView,
+  joinMatch,
+  listChat,
+  postChat,
+  queueStake,
+} from "../ciphercheck-match";
+import { closeDb, openDb } from "../db";
+
+describe("Ciphercheck multiplayer backend", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "cc-mp-"));
+    openDb(join(dir, "test.sqlite"));
+  });
+
+  afterEach(() => {
+    closeDb();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function register(name: string) {
+    const r = registerDevice(name);
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error("register failed");
+    return r;
+  }
+
+  it("registers a device wallet and exports the key", () => {
+    const a = register("GoldFox");
+    expect(a.address.startsWith("0x")).toBe(true);
+    expect(a.privateKey.startsWith("0x")).toBe(true);
+    const exp = exportPrivateKey(a.deviceId, a.deviceSecret);
+    expect(exp.ok).toBe(true);
+    if (exp.ok) {
+      expect(exp.privateKey).toBe(a.privateKey);
+      expect(exp.address).toBe(a.address);
+    }
+  });
+
+  it("plays vs computer (dev wallet) and peeks", () => {
+    const a = register("Solo");
+    const created = createMatch({
+      mode: "cpu",
+      deviceId: a.deviceId,
+      deviceSecret: a.deviceSecret,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.status).toBe("active");
+    expect(created.devWallet?.displayName).toBe("Computer");
+    expect(created.devWallet?.address.startsWith("0x")).toBe(true);
+
+    const view = getMatchView(created.matchId, created.seatToken);
+    expect(view.ok).toBe(true);
+    if (!view.ok) return;
+    expect(view.role).toBe("p1");
+    expect(view.cells.length).toBe(64);
+    expect(view.legalMoves.length).toBeGreaterThan(0);
+
+    const move = view.legalMoves[0]!;
+    const after = applySeatMove({
+      matchId: created.matchId,
+      seatToken: created.seatToken,
+      from: move.from,
+      to: move.to,
+      capture: move.capture,
+    });
+    expect(after.ok).toBe(true);
+    if (!after.ok || !after.view.ok) return;
+    // CPU should have replied — moveN >= 2 or still player's multi-jump
+    expect(after.view.moveN).toBeGreaterThanOrEqual(1);
+
+    const peek = castPeek({ matchId: created.matchId, seatToken: created.seatToken });
+    expect(peek.ok).toBe(true);
+  });
+
+  it("runs PvP with guest fog, table chat, whisper privacy, and stake queue", () => {
+    const p1 = register("Amber");
+    const p2 = register("Slate");
+    const guest = register("Watcher");
+
+    const created = createMatch({
+      mode: "pvp",
+      deviceId: p1.deviceId,
+      deviceSecret: p1.deviceSecret,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const joined = joinMatch({
+      matchId: created.matchId,
+      as: "p2",
+      deviceId: p2.deviceId,
+      deviceSecret: p2.deviceSecret,
+    });
+    expect(joined.ok).toBe(true);
+    if (!joined.ok) return;
+
+    const watch = joinMatch({
+      matchId: created.matchId,
+      as: "guest",
+      deviceId: guest.deviceId,
+      deviceSecret: guest.deviceSecret,
+    });
+    expect(watch.ok).toBe(true);
+    if (!watch.ok) return;
+
+    const gView = getMatchView(created.matchId, watch.seatToken);
+    expect(gView.ok).toBe(true);
+    if (!gView.ok) return;
+    // Opening: armies are not in contact → guest should see zero pieces
+    expect(gView.cells.every((c) => c === 0)).toBe(true);
+    expect(gView.legalMoves).toEqual([]);
+
+    const table = postChat({
+      matchId: created.matchId,
+      seatToken: created.seatToken,
+      channel: "table",
+      body: "gg gl",
+    });
+    expect(table.ok).toBe(true);
+
+    const whisper = postChat({
+      matchId: created.matchId,
+      seatToken: created.seatToken,
+      channel: "whisper",
+      body: "stacked left bluff",
+      toSeat: "p2",
+    });
+    expect(whisper.ok).toBe(true);
+
+    const guestChat = listChat(created.matchId, watch.seatToken);
+    expect(guestChat.ok).toBe(true);
+    if (guestChat.ok) {
+      expect(guestChat.messages.some((m) => m.body === "gg gl")).toBe(true);
+      expect(guestChat.messages.some((m) => m.body.includes("bluff"))).toBe(false);
+    }
+
+    const p2Chat = listChat(created.matchId, joined.seatToken);
+    expect(p2Chat.ok).toBe(true);
+    if (p2Chat.ok) {
+      expect(p2Chat.messages.some((m) => m.body.includes("bluff"))).toBe(true);
+    }
+
+    const stake = queueStake({
+      matchId: created.matchId,
+      seatToken: watch.seatToken,
+      pick: "player",
+      amountMock: 50,
+    });
+    expect(stake.ok).toBe(true);
+
+    // P1 moves
+    const v1 = getMatchView(created.matchId, created.seatToken);
+    expect(v1.ok).toBe(true);
+    if (!v1.ok) return;
+    const m = v1.legalMoves[0]!;
+    const moved = applySeatMove({
+      matchId: created.matchId,
+      seatToken: created.seatToken,
+      from: m.from,
+      to: m.to,
+      capture: m.capture,
+    });
+    expect(moved.ok).toBe(true);
+  });
+
+  it("matchmakes two random players online", () => {
+    const a = register("RandA");
+    const b = register("RandB");
+
+    const qa = enqueueRandom(a.deviceId, a.deviceSecret);
+    expect(qa.ok).toBe(true);
+    if (!qa.ok) return;
+    expect(qa.status).toBe("waiting");
+
+    const qb = enqueueRandom(b.deviceId, b.deviceSecret);
+    expect(qb.ok).toBe(true);
+    if (!qb.ok) return;
+
+    // Second join opportunistic-pairs; otherwise force a worker tick
+    if (qb.status !== "matched") {
+      expect(pairWaitingPlayers()).toBeGreaterThanOrEqual(1);
+      expect(workerTick().paired).toBeGreaterThanOrEqual(0);
+    }
+
+    const matched =
+      qb.status === "matched"
+        ? qb
+        : enqueueRandom(b.deviceId, b.deviceSecret);
+    expect(matched.ok).toBe(true);
+    if (!matched.ok) return;
+    expect(matched.status).toBe("matched");
+    expect(matched.matchId).toBeTruthy();
+    expect(matched.seatToken).toBeTruthy();
+
+    const view = getMatchView(matched.matchId!, matched.seatToken!);
+    expect(view.ok).toBe(true);
+    if (!view.ok) return;
+    expect(view.mode).toBe("pvp");
+    expect(view.status).toBe("active");
+    expect(view.seats.filter((s) => !s.isCpu)).toHaveLength(2);
+    expect(typeof view.seatSeed).toBe("number");
+  });
+
+  it("rejects guest moves and peeks", () => {
+    const host = register("Host");
+    const guest = register("Nope");
+    const created = createMatch({
+      mode: "pvp",
+      deviceId: host.deviceId,
+      deviceSecret: host.deviceSecret,
+    });
+    if (!created.ok) return;
+    const watch = joinMatch({
+      matchId: created.matchId,
+      as: "guest",
+      deviceId: guest.deviceId,
+      deviceSecret: guest.deviceSecret,
+    });
+    if (!watch.ok) return;
+    const bad = applySeatMove({
+      matchId: created.matchId,
+      seatToken: watch.seatToken,
+      from: 0,
+      to: 1,
+      capture: null,
+    });
+    expect(bad.ok).toBe(false);
+    const peek = castPeek({ matchId: created.matchId, seatToken: watch.seatToken });
+    expect(peek.ok).toBe(false);
+  });
+});

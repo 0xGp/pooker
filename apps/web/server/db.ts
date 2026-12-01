@@ -2,23 +2,55 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-const globalForDb = globalThis as unknown as { skillArenaDb?: DatabaseSync };
+const globalForDb = globalThis as unknown as {
+  skillArenaDb?: DatabaseSync | undefined;
+  skillArenaDbPath?: string | undefined;
+};
 
 /**
- * Free-play scores, wallet sessions and paid runs live in one SQLite file next to the
- * Next.js app so `pnpm dev` needs no separate database. Money itself stays in the contract.
+ * Free-play scores, wallet sessions and Ciphercheck multiplayer live in one SQLite file.
+ * Override path with `SKILL_ARENA_DB` (tests) or `openDb(path)`.
  */
 export function getDb(): DatabaseSync {
+  const override = process.env.SKILL_ARENA_DB?.trim();
+  if (override && globalForDb.skillArenaDbPath !== override) {
+    closeDb();
+  }
+  const existing = globalForDb.skillArenaDb;
+  if (existing) return existing;
+
+  const path = override || join(process.cwd(), "data", "free-runs.sqlite");
+  if (!override) mkdirSync(join(process.cwd(), "data"), { recursive: true });
+  const db = new DatabaseSync(path, { timeout: 5_000 });
+  db.exec("PRAGMA journal_mode = WAL");
+  db.exec("PRAGMA foreign_keys = ON");
+  bootstrap(db);
+  globalForDb.skillArenaDb = db;
+  globalForDb.skillArenaDbPath = path;
+  return db;
+}
+
+/** Open a fresh DB at an absolute path (tests). Closes any previous handle. */
+export function openDb(path: string): DatabaseSync {
+  process.env.SKILL_ARENA_DB = path;
+  closeDb();
+  return getDb();
+}
+
+export function closeDb(): void {
   const existing = globalForDb.skillArenaDb;
   if (existing) {
-    ensureGameColumn(existing);
-    ensurePaidTables(existing);
-    return existing;
+    try {
+      existing.close();
+    } catch {
+      /* already closed */
+    }
   }
-  const dir = join(process.cwd(), "data");
-  mkdirSync(dir, { recursive: true });
-  const db = new DatabaseSync(join(dir, "free-runs.sqlite"), { timeout: 5_000 });
-  db.exec("PRAGMA journal_mode = WAL");
+  globalForDb.skillArenaDb = undefined;
+  globalForDb.skillArenaDbPath = undefined;
+}
+
+function bootstrap(db: DatabaseSync): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS free_runs (
       id TEXT PRIMARY KEY,
@@ -37,8 +69,123 @@ export function getDb(): DatabaseSync {
   `);
   ensureGameColumn(db);
   ensurePaidTables(db);
-  globalForDb.skillArenaDb = db;
-  return db;
+  ensureCiphercheckTables(db);
+}
+
+/**
+ * Ciphercheck multiplayer: devices/wallets, matches, seats, chat, queue, money intents.
+ * Authoritative board stays server-side; clients only get fog views.
+ */
+function ensureCiphercheckTables(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cc_devices (
+      id TEXT PRIMARY KEY,
+      device_secret_hash TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      address TEXT NOT NULL UNIQUE,
+      private_key TEXT NOT NULL,
+      is_dev INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS cc_devices_address ON cc_devices (address);
+
+    CREATE TABLE IF NOT EXISTS cc_matches (
+      id TEXT PRIMARY KEY,
+      mode TEXT NOT NULL CHECK (mode IN ('pvp', 'cpu')),
+      status TEXT NOT NULL CHECK (status IN ('lobby', 'active', 'finished')),
+      turn TEXT NOT NULL CHECK (turn IN ('player', 'cpu')),
+      winner TEXT,
+      must_continue INTEGER,
+      cells_b64 TEXT NOT NULL,
+      peek_player INTEGER NOT NULL DEFAULT 0,
+      peek_cpu INTEGER NOT NULL DEFAULT 0,
+      last_glimpse TEXT,
+      move_n INTEGER NOT NULL DEFAULT 0,
+      seat_seed INTEGER,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS cc_seats (
+      id TEXT PRIMARY KEY,
+      match_id TEXT NOT NULL REFERENCES cc_matches (id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK (role IN ('p1', 'p2', 'guest')),
+      display_name TEXT NOT NULL,
+      seat_token TEXT NOT NULL UNIQUE,
+      device_id TEXT REFERENCES cc_devices (id),
+      is_cpu INTEGER NOT NULL DEFAULT 0,
+      joined_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS cc_seats_match ON cc_seats (match_id, role);
+    CREATE INDEX IF NOT EXISTS cc_seats_device ON cc_seats (device_id);
+
+    CREATE TABLE IF NOT EXISTS cc_moves (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id TEXT NOT NULL REFERENCES cc_matches (id) ON DELETE CASCADE,
+      seat_role TEXT NOT NULL,
+      from_idx INTEGER NOT NULL,
+      to_idx INTEGER NOT NULL,
+      capture_idx INTEGER,
+      move_n INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS cc_moves_match ON cc_moves (match_id, move_n);
+
+    CREATE TABLE IF NOT EXISTS cc_chat (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id TEXT NOT NULL REFERENCES cc_matches (id) ON DELETE CASCADE,
+      channel TEXT NOT NULL CHECK (channel IN ('table', 'whisper')),
+      from_seat TEXT NOT NULL,
+      to_seat TEXT,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS cc_chat_match ON cc_chat (match_id, id);
+
+    CREATE TABLE IF NOT EXISTS cc_money_intents (
+      id TEXT PRIMARY KEY,
+      match_id TEXT NOT NULL REFERENCES cc_matches (id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('peek', 'stake')),
+      from_seat TEXT NOT NULL,
+      amount_mock INTEGER NOT NULL,
+      amount_cipher TEXT,
+      meta_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS cc_money_match ON cc_money_intents (match_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS cc_queue (
+      id TEXT PRIMARY KEY,
+      device_id TEXT NOT NULL REFERENCES cc_devices (id) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK (status IN ('waiting', 'matched', 'cancelled')),
+      match_id TEXT,
+      seat_token TEXT,
+      role TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS cc_queue_waiting ON cc_queue (status, created_at);
+  `);
+
+  ensureSeatDeviceColumn(db);
+  ensureMatchSeatSeed(db);
+}
+
+function ensureSeatDeviceColumn(db: DatabaseSync): void {
+  const cols = db.prepare("PRAGMA table_info(cc_seats)").all() as Array<{ name?: string }>;
+  const names = cols.map((c) => c.name ?? "");
+  if (!names.includes("device_id")) {
+    db.exec("ALTER TABLE cc_seats ADD COLUMN device_id TEXT");
+  }
+}
+
+function ensureMatchSeatSeed(db: DatabaseSync): void {
+  const cols = db.prepare("PRAGMA table_info(cc_matches)").all() as Array<{ name?: string }>;
+  const names = cols.map((c) => c.name ?? "");
+  if (!names.includes("seat_seed")) {
+    db.exec("ALTER TABLE cc_matches ADD COLUMN seat_seed INTEGER");
+  }
 }
 
 function ensurePaidTables(db: DatabaseSync): void {
@@ -91,9 +238,15 @@ function ensurePaidTables(db: DatabaseSync): void {
 
 function ensureGameColumn(db: DatabaseSync): void {
   const cols = db.prepare("PRAGMA table_info(free_runs)").all();
-  const names = cols.map((col) => (typeof col === "object" && col !== null && "name" in col && typeof col.name === "string" ? col.name : ""));
+  const names = cols.map((col) =>
+    typeof col === "object" && col !== null && "name" in col && typeof col.name === "string" ? col.name : "",
+  );
   if (!names.includes("game")) db.exec("ALTER TABLE free_runs ADD COLUMN game TEXT NOT NULL DEFAULT 'blockfall'");
-  db.exec("CREATE INDEX IF NOT EXISTS free_runs_board ON free_runs (challenge, day, score DESC, played_at ASC, id ASC)");
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS free_runs_board ON free_runs (challenge, day, score DESC, played_at ASC, id ASC)",
+  );
   db.exec("CREATE INDEX IF NOT EXISTS free_runs_proof ON free_runs (name, seed, hash, challenge)");
-  db.exec("CREATE INDEX IF NOT EXISTS free_runs_game ON free_runs (game, challenge, day, score DESC, played_at ASC, id ASC)");
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS free_runs_game ON free_runs (game, challenge, day, score DESC, played_at ASC, id ASC)",
+  );
 }

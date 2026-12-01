@@ -20,11 +20,11 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="page site-header__top">
-        <Link href="/" className="wordmark" aria-label="Hidden Checkers home">
+        <Link href="/" className="wordmark" aria-label="Pooker home">
           <TrophyIcon size={32} />
           <span>
-            <span className="wordmark__text">Hidden Checkers</span>
-            <span className="wordmark__sub">See enemies when you get close · pay to peek</span>
+            <span className="wordmark__text">Pooker</span>
+            <span className="wordmark__sub">Fog checkers · get close to see · pay to Peek</span>
           </span>
         </Link>
         <div className="wallet-slot">
