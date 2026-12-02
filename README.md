@@ -10,13 +10,14 @@ Built by **[0xGp](https://github.com/0xGp)** for [Zama Season 5 · Confidential 
 
 ## What is Pooker?
 
-Pooker is English draughts with incomplete information:
+Pooker is fog draughts with flying kings (slide any diagonal) and incomplete information:
 
 - You always see **your** army.
 - Enemy pieces stay **fogged** until they touch yours.
-- Spend coins to **Peek** the middle battle line for one turn (opponent gets notified).
-- Play **vs Computer**, **random online**, or let **guests** watch without the full board.
-- Register a name → wallet is minted on your device (export the key anytime).
+- Spend coins to **Peek** the middle for one turn (opponent gets notified).
+- Practice vs Computer; Protocol mode seals the board with **Zama FHEVM**.
+
+**Build rule:** keep it simple — core fog game E2E + contract + frontend. Cut extras until that works.
 
 **Win** by capturing or trapping every enemy piece.
 
@@ -51,8 +52,8 @@ pnpm --filter @skill-arena/web test
 | --- | --- |
 | UI | Next.js · React |
 | Engine | `@skill-arena/engine` (fog draughts) |
-| Backend | SQLite · device wallets · queue · SSE |
-| Coming | FHEVM on Sepolia · Peek / stakes in cUSDT |
+| FHE | `Pooker.sol` + `@zama-fhe/sdk` (encrypt / userDecrypt ACL handles on Sepolia) |
+| Local multiplayer | SQLite (practice) · Sepolia for submit |
 
 ## Litmus (Season 5)
 

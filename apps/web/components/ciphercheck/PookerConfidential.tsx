@@ -1,0 +1,941 @@
+"use client";
+
+import "./ciphercheck.css";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ciphercheck } from "@skill-arena/engine";
+import type { Address } from "viem";
+import { zeroAddress } from "viem";
+import {
+  applyEncryptedMove,
+  connectPookerWallet,
+  createOnchainMatch,
+  createSoloOnchainMatch,
+  decryptAllowedCells,
+  joinOnchainMatch,
+  markBoardSealed,
+  openVisionBatch,
+  peekBattleLine,
+  pookerConfigured,
+  readMatch,
+  restoreManagedPookerWallet,
+  sealBoardCells,
+  useSystemPookerWallet,
+  visionCellIndexes,
+} from "../../lib/pooker-fhe";
+import { registerDevice, loadDevice } from "../../lib/cc-api";
+import { useSound } from "../SoundProvider";
+
+type Phase = "lobby" | "waiting" | "sealing" | "play";
+type PlayKind = "practice" | "solo" | "open" | "friend";
+type WalletKind = "none" | "injected" | "system";
+
+function pieceClass(cell: number): string {
+  if (cell === 1) return "cc-piece is-you";
+  if (cell === 2) return "cc-piece is-you is-king";
+  if (cell === 3) return "cc-piece is-enemy";
+  if (cell === 4) return "cc-piece is-enemy is-king";
+  return "";
+}
+
+function shortAddr(a: string): string {
+  return `${a.slice(0, 6)}…${a.slice(-4)}`;
+}
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+export function PookerConfidential() {
+  const { muted, toggleMuted, sfx } = useSound();
+  const chainReady = pookerConfigured();
+  const cancelWait = useRef(false);
+
+  const [howOpen, setHowOpen] = useState(true);
+  const [modesOpen, setModesOpen] = useState(false);
+  const [phase, setPhase] = useState<Phase>("lobby");
+  const [playKind, setPlayKind] = useState<PlayKind>("practice");
+  const [account, setAccount] = useState<Address | null>(null);
+  const [walletKind, setWalletKind] = useState<WalletKind>("none");
+  const [match, setMatch] = useState(() => ciphercheck.CiphercheckMatch.start());
+  const [tick, setTick] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [bank, setBank] = useState(100);
+  const [log, setLog] = useState(
+    chainReady
+      ? "Connect wallet, then pick how you want to play on-chain."
+      : "Practice ready. Set NEXT_PUBLIC_POOKER_ADDRESS for on-chain.",
+  );
+  const [busy, setBusy] = useState(false);
+  const [sealProgress, setSealProgress] = useState("");
+  const [chainMatchId, setChainMatchId] = useState<bigint | null>(null);
+  const [fheLive, setFheLive] = useState(false);
+  const [boardPrivate, setBoardPrivate] = useState(false);
+  const [painted, setPainted] = useState<number[] | null>(null);
+  const [joinInput, setJoinInput] = useState("");
+  const [waitHint, setWaitHint] = useState("");
+
+  const state = useMemo(() => {
+    void tick;
+    return match.state;
+  }, [match, tick]);
+
+  const fog = useMemo(() => {
+    void tick;
+    return match.visibleFor("player");
+  }, [match, tick]);
+
+  const board = painted ?? Array.from(fog);
+
+  const moves = useMemo(() => {
+    void tick;
+    return match.movesFor("player");
+  }, [match, tick]);
+
+  const targets = useMemo(() => {
+    if (selected === null) return new Set<number>();
+    return new Set(moves.filter((m) => m.from === selected).map((m) => m.to));
+  }, [moves, selected]);
+
+  const youCount = board.filter((c) => c === 1 || c === 2).length;
+  const seenEnemy = board.filter((c) => c === 3 || c === 4).length;
+  const vsCpu = playKind === "practice" || playKind === "solo";
+  const myTurn = state.turn === "player" && !state.winner;
+  const turnText = state.winner
+    ? state.winner === "player"
+      ? "You win — every Gray piece is gone"
+      : state.winner === "draw"
+        ? "Draw"
+        : vsCpu
+          ? "Computer wins"
+          : "Opponent wins"
+    : myTurn
+      ? "Your turn — tap a Gold piece, then a glow"
+      : vsCpu
+        ? "Waiting — Computer’s turn"
+        : "Waiting — opponent’s turn";
+
+  const refreshPaint = useCallback(
+    async (m: ciphercheck.CiphercheckMatch, chainId: bigint | null, useFhe: boolean) => {
+      const fogged = m.visibleFor("player");
+      if (!useFhe || chainId === null) {
+        setPainted(Array.from(fogged));
+        return;
+      }
+      const cells = visionCellIndexes(m.state.cells, fogged);
+      try {
+        await openVisionBatch(account!, chainId, cells);
+      } catch {
+        // vision may already be open
+      }
+      const decrypted = await decryptAllowedCells(chainId, cells);
+      const next = new Array(ciphercheck.CELLS).fill(0);
+      for (const [i, v] of Object.entries(decrypted)) next[Number(i)] = v;
+      for (let i = 0; i < fogged.length; i++) {
+        if ((fogged[i] === 1 || fogged[i] === 2) && next[i] === 0) next[i] = fogged[i]!;
+        if ((fogged[i] === 3 || fogged[i] === 4) && next[i] === 0) next[i] = fogged[i]!;
+      }
+      setPainted(next);
+    },
+    [account],
+  );
+
+  const requireWallet = (): Address | null => {
+    if (!chainReady) {
+      setLog("Deploy Pooker.sol and set NEXT_PUBLIC_POOKER_ADDRESS in .env.local");
+      return null;
+    }
+    if (!account) {
+      setLog("Connect a Sepolia wallet first.");
+      return null;
+    }
+    return account;
+  };
+
+  const finishEncryptedEnter = async (
+    m: ciphercheck.CiphercheckMatch,
+    matchId: bigint,
+    kind: PlayKind,
+    readyMsg: string,
+  ) => {
+    setPainted(Array.from(m.visibleFor("player")));
+    setFheLive(true);
+    setBoardPrivate(true);
+    setSelected(null);
+    setTick((t) => t + 1);
+    setBank(100);
+    setPlayKind(kind);
+    setPhase("play");
+    setLog(readyMsg);
+    sfx.play("clear");
+  };
+
+  const sealHostBoard = async (wallet: Address, matchId: bigint, m: ciphercheck.CiphercheckMatch) => {
+    setPhase("sealing");
+    setSealProgress("Locking every piece on-chain…");
+    await sealBoardCells(wallet, matchId, m.state.cells, (done, total) => {
+      setSealProgress(`Encrypting ${done}/${total} pieces…`);
+    });
+    setSealProgress("Closing the board…");
+    await markBoardSealed(wallet, matchId);
+    const fogged = m.visibleFor("player");
+    const cells = visionCellIndexes(m.state.cells, fogged);
+    setSealProgress("Opening only your allowed view…");
+    await openVisionBatch(wallet, matchId, cells);
+    setSealProgress("Unlocking what you can see…");
+    const decrypted = await decryptAllowedCells(matchId, cells);
+    const next = new Array(ciphercheck.CELLS).fill(0);
+    for (const [i, v] of Object.entries(decrypted)) next[Number(i)] = v;
+    for (let i = 0; i < fogged.length; i++) {
+      if (fogged[i] && !next[i]) next[i] = fogged[i]!;
+    }
+    setPainted(next);
+  };
+
+  useEffect(() => {
+    const restored = restoreManagedPookerWallet();
+    if (restored) {
+      setAccount(restored);
+      setWalletKind("system");
+      setLog(`System wallet ${shortAddr(restored)} ready. Fund Sepolia ETH if you play on-chain.`);
+      return;
+    }
+    const device = loadDevice();
+    if (device?.privateKey?.startsWith("0x")) {
+      void useSystemPookerWallet(device.privateKey as `0x${string}`).then((addr) => {
+        setAccount(addr);
+        setWalletKind("system");
+        setLog(`System wallet ${shortAddr(addr)} ready from your device.`);
+      });
+    }
+  }, []);
+
+  const onConnect = async () => {
+    setBusy(true);
+    try {
+      const addr = await connectPookerWallet();
+      setAccount(addr);
+      setWalletKind("injected");
+      setLog(`Wallet ${shortAddr(addr)} · MetaMask · Sepolia. Choose a table.`);
+      sfx.play("start");
+    } catch (e) {
+      setLog(e instanceof Error ? e.message : "Connect failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** App creates + stores a wallet in this browser (no MetaMask). */
+  const onSystemWallet = async () => {
+    setBusy(true);
+    try {
+      const device = await registerDevice(`Pooker${Math.floor(Math.random() * 900 + 100)}`);
+      const addr = await useSystemPookerWallet(device.privateKey as `0x${string}`);
+      setAccount(addr);
+      setWalletKind("system");
+      setLog(
+        `System wallet ${shortAddr(addr)} ready. We handle the key in this browser — fund Sepolia ETH to play on-chain.`,
+      );
+      sfx.play("start");
+    } catch (e) {
+      // API optional — still create a local key if register fails
+      try {
+        const addr = await useSystemPookerWallet();
+        setAccount(addr);
+        setWalletKind("system");
+        setLog(
+          `System wallet ${shortAddr(addr)} ready. We handle the key in this browser — fund Sepolia ETH to play on-chain.`,
+        );
+        sfx.play("start");
+      } catch (inner) {
+        setLog(inner instanceof Error ? inner.message : e instanceof Error ? e.message : "Could not create wallet");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startLocal = () => {
+    cancelWait.current = true;
+    const m = ciphercheck.CiphercheckMatch.start();
+    setMatch(m);
+    setTick((t) => t + 1);
+    setSelected(null);
+    setChainMatchId(null);
+    setFheLive(false);
+    setBoardPrivate(false);
+    setPlayKind("practice");
+    setPainted(Array.from(m.visibleFor("player")));
+    setBank(100);
+    setPhase("play");
+    setLog("Practice game. Far Gray pieces stay hidden until you get close — or Peek.");
+    sfx.play("start");
+  };
+
+  /** Encrypted vs Computer — solo match, both seats your wallet. */
+  const startSoloEncrypted = async () => {
+    const wallet = requireWallet();
+    if (!wallet) return;
+    cancelWait.current = true;
+    setBusy(true);
+    setPlayKind("solo");
+    setPhase("sealing");
+    setBoardPrivate(false);
+    setSealProgress("Creating encrypted match…");
+    try {
+      const m = ciphercheck.CiphercheckMatch.start();
+      setMatch(m);
+      const matchId = await createSoloOnchainMatch(wallet);
+      setChainMatchId(matchId);
+      await sealHostBoard(wallet, matchId, m);
+      await finishEncryptedEnter(
+        m,
+        matchId,
+        "solo",
+        `All pieces encrypted · match #${matchId} · private board ready vs Computer.`,
+      );
+    } catch (e) {
+      setPhase("lobby");
+      setLog(e instanceof Error ? e.message : "Could not lock the board");
+    } finally {
+      setBusy(false);
+      setSealProgress("");
+    }
+  };
+
+  /** Open table / random — createMatch, wait for anyone, then lock. */
+  const startOpenTable = async () => {
+    const wallet = requireWallet();
+    if (!wallet) return;
+    cancelWait.current = false;
+    setBusy(true);
+    setPlayKind("open");
+    setBoardPrivate(false);
+    try {
+      setPhase("sealing");
+      setSealProgress("Opening on-chain table…");
+      const m = ciphercheck.CiphercheckMatch.start();
+      setMatch(m);
+      const matchId = await createOnchainMatch(wallet);
+      setChainMatchId(matchId);
+      setPhase("waiting");
+      setWaitHint(`Table #${matchId}`);
+      setLog(`Table #${matchId} open. Share this number — or wait for a random join.`);
+      setBusy(false);
+
+      while (!cancelWait.current) {
+        const row = await readMatch(matchId);
+        const p2 = row[1] as Address;
+        if (p2 && p2 !== zeroAddress) {
+          setBusy(true);
+          setLog(`Opponent joined ${shortAddr(p2)}. Encrypting the board…`);
+          await sealHostBoard(wallet, matchId, m);
+          await finishEncryptedEnter(
+            m,
+            matchId,
+            "open",
+            `All pieces encrypted · match #${matchId} · private · ready to play.`,
+          );
+          return;
+        }
+        setWaitHint(`Table #${matchId} · waiting for opponent…`);
+        await sleep(2800);
+      }
+    } catch (e) {
+      setPhase("lobby");
+      setLog(e instanceof Error ? e.message : "Could not open table");
+    } finally {
+      setBusy(false);
+      setSealProgress("");
+    }
+  };
+
+  /** Host a friend match — same as open table, clearer copy. */
+  const startFriendHost = async () => {
+    const wallet = requireWallet();
+    if (!wallet) return;
+    cancelWait.current = false;
+    setBusy(true);
+    setPlayKind("friend");
+    setBoardPrivate(false);
+    try {
+      setPhase("sealing");
+      setSealProgress("Creating friend match…");
+      const m = ciphercheck.CiphercheckMatch.start();
+      setMatch(m);
+      const matchId = await createOnchainMatch(wallet);
+      setChainMatchId(matchId);
+      setPhase("waiting");
+      setWaitHint(`Friend code #${matchId}`);
+      setLog(`Send friend code #${matchId}. When they join, we lock every piece.`);
+      setBusy(false);
+
+      while (!cancelWait.current) {
+        const row = await readMatch(matchId);
+        const p2 = row[1] as Address;
+        if (p2 && p2 !== zeroAddress) {
+          setBusy(true);
+          setLog(`Friend ${shortAddr(p2)} joined. Encrypting all pieces…`);
+          await sealHostBoard(wallet, matchId, m);
+          await finishEncryptedEnter(
+            m,
+            matchId,
+            "friend",
+            `All pieces encrypted · match #${matchId} · your board is private · ready with friend.`,
+          );
+          return;
+        }
+        setWaitHint(`Friend code #${matchId} · waiting…`);
+        await sleep(2800);
+      }
+    } catch (e) {
+      setPhase("lobby");
+      setLog(e instanceof Error ? e.message : "Could not create friend match");
+    } finally {
+      setBusy(false);
+      setSealProgress("");
+    }
+  };
+
+  const joinFriend = async () => {
+    const wallet = requireWallet();
+    if (!wallet) return;
+    const raw = joinInput.trim();
+    if (!/^\d+$/.test(raw)) {
+      setLog("Enter the match number your friend sent.");
+      return;
+    }
+    const matchId = BigInt(raw);
+    cancelWait.current = false;
+    setBusy(true);
+    setPlayKind("friend");
+    setBoardPrivate(false);
+    try {
+      setPhase("sealing");
+      setSealProgress(`Joining match #${matchId}…`);
+      await joinOnchainMatch(wallet, matchId);
+      setChainMatchId(matchId);
+      const m = ciphercheck.CiphercheckMatch.start();
+      setMatch(m);
+      setPhase("waiting");
+      setWaitHint(`Joined #${matchId}`);
+      setLog(`Joined #${matchId}. Waiting for host to encrypt the board…`);
+      setBusy(false);
+
+      while (!cancelWait.current) {
+        const row = await readMatch(matchId);
+        const sealed = Boolean(row[3]);
+        if (sealed) {
+          setBusy(true);
+          setPhase("sealing");
+          setSealProgress("Board locked — opening your private view…");
+          const fogged = m.visibleFor("player");
+          const cells = visionCellIndexes(m.state.cells, fogged);
+          try {
+            await openVisionBatch(wallet, matchId, cells);
+          } catch {
+            // may already be allowed
+          }
+          const decrypted = await decryptAllowedCells(matchId, cells);
+          const next = new Array(ciphercheck.CELLS).fill(0);
+          for (const [i, v] of Object.entries(decrypted)) next[Number(i)] = v;
+          for (let i = 0; i < fogged.length; i++) {
+            if (fogged[i] && !next[i]) next[i] = fogged[i]!;
+          }
+          setPainted(next);
+          await finishEncryptedEnter(
+            m,
+            matchId,
+            "friend",
+            `All pieces encrypted · match #${matchId} · private · ready to play with opponent.`,
+          );
+          return;
+        }
+        setWaitHint(`Joined #${matchId} · host encrypting…`);
+        await sleep(2800);
+      }
+    } catch (e) {
+      setPhase("lobby");
+      setLog(e instanceof Error ? e.message : "Join failed");
+    } finally {
+      setBusy(false);
+      setSealProgress("");
+    }
+  };
+
+  const runCpu = async (m: ciphercheck.CiphercheckMatch, chainId: bigint | null, useFhe: boolean) => {
+    while (!m.state.winner && m.state.turn === "cpu") {
+      const legal = m.movesFor("cpu");
+      if (legal.length === 0) break;
+      const mv = legal[0]!;
+      m.apply(mv, "cpu");
+      if (useFhe && chainId !== null && account) {
+        await applyEncryptedMove({
+          account,
+          matchId: chainId,
+          from: mv.from,
+          to: mv.to,
+          capture: mv.capture,
+          pieceFrom: 0,
+          pieceTo: m.state.cells[mv.to]!,
+          pieceCapture: 0,
+        });
+      }
+      setTick((t) => t + 1);
+    }
+    await refreshPaint(m, chainId, useFhe);
+  };
+
+  const onCell = async (i: number) => {
+    if (!myTurn || busy || state.winner) return;
+    const sideMoves = moves;
+    if (selected === null) {
+      if (sideMoves.some((m) => m.from === i)) {
+        setSelected(i);
+        sfx.play("move");
+      }
+      return;
+    }
+    const mv = sideMoves.find((m) => m.from === selected && m.to === i);
+    if (!mv) {
+      if (sideMoves.some((m) => m.from === i)) setSelected(i);
+      else setSelected(null);
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const pieceToBefore = match.state.cells[mv.from]!;
+      match.apply(mv, "player");
+      const pieceTo = match.state.cells[mv.to]!;
+      setTick((t) => t + 1);
+      setSelected(null);
+      sfx.play(mv.capture !== null ? "clear" : "move");
+
+      if (fheLive && chainMatchId !== null && account) {
+        setLog("Encrypting move…");
+        await applyEncryptedMove({
+          account,
+          matchId: chainMatchId,
+          from: mv.from,
+          to: mv.to,
+          capture: mv.capture,
+          pieceFrom: 0,
+          pieceTo: pieceTo || pieceToBefore,
+          pieceCapture: 0,
+        });
+        setLog(boardPrivate ? "Move locked on-chain · board stays private." : "Move sealed on-chain.");
+      }
+
+      if (vsCpu && !match.state.winner && match.state.turn === "cpu") {
+        setLog("Computer thinking…");
+        await runCpu(match, chainMatchId, fheLive);
+        setLog(match.state.winner ? turnText : "Your turn.");
+      } else {
+        await refreshPaint(match, chainMatchId, fheLive);
+      }
+    } catch (e) {
+      setLog(e instanceof Error ? e.message : "Move failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onPeek = async () => {
+    if (busy || state.winner || state.peekLeft.player > 0) return;
+    if (bank < state.glimpseCost) {
+      setLog(`Need ${state.glimpseCost} coins to Peek.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const { notify } = match.castGlimpse("player");
+      setBank((b) => b - state.glimpseCost);
+      setTick((t) => t + 1);
+      if (fheLive && chainMatchId !== null && account) {
+        await peekBattleLine(account, chainMatchId);
+      }
+      await refreshPaint(match, chainMatchId, fheLive);
+      setLog(notify || "Peek on — middle rows glow.");
+      sfx.play("clear");
+    } catch (e) {
+      setLog(e instanceof Error ? e.message : "Peek failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const backLobby = () => {
+    cancelWait.current = true;
+    setPhase("lobby");
+    setSelected(null);
+    setFheLive(false);
+    setBoardPrivate(false);
+    setChainMatchId(null);
+    setPainted(null);
+    setWaitHint("");
+    setSealProgress("");
+    setModesOpen(true);
+    setLog(account ? `Wallet ${shortAddr(account)}. Pick encrypted play or practice.` : "Connect wallet to play on-chain.");
+  };
+
+  const modeLabel =
+    playKind === "solo"
+      ? "vs Computer · encrypted"
+      : playKind === "open"
+        ? "Open table · encrypted"
+        : playKind === "friend"
+          ? "Friend · encrypted"
+          : "Practice";
+
+  return (
+    <div className="cc cc--confidential">
+      <header className="cc-header">
+        <div className="cc-header__brand">
+          Pooker
+          <small>
+            {fheLive && boardPrivate
+              ? `Encrypted · match #${chainMatchId} · private`
+              : account
+                ? `${shortAddr(account)} · ${walletKind === "system" ? "system wallet" : "wallet"}`
+                : "Hidden checkers · get close to see · pay to Peek"}
+          </small>
+        </div>
+        <div className="cc-header__actions">
+          <div className="cc-header__stats">
+            <div className="cc-pill">
+              <strong>{bank}</strong>
+              <span>coins</span>
+            </div>
+            <div className="cc-pill">
+              <strong>{youCount}</strong>
+              <span>yours</span>
+            </div>
+            <div className="cc-pill">
+              <strong>{seenEnemy}</strong>
+              <span>seen</span>
+            </div>
+            <div className={`cc-pill cc-pill--turn ${fheLive ? "is-you" : "is-watch"}`}>
+              <strong>{fheLive ? "LOCK" : "PLAY"}</strong>
+              <span>{fheLive ? "on-chain" : "local"}</span>
+            </div>
+          </div>
+          <button type="button" className="cc-btn" onClick={() => setHowOpen(true)}>
+            How to play
+          </button>
+          <button
+            type="button"
+            className="cc-btn"
+            onClick={() => {
+              toggleMuted();
+              sfx.unlock();
+            }}
+          >
+            {muted ? "Sound off" : "Sound on"}
+          </button>
+        </div>
+      </header>
+
+      {howOpen && (
+        <div className="cc-modal" role="dialog" aria-modal="true" aria-labelledby="cc-how-title">
+          <div className="cc-modal__card cc-modal__card--welcome" onClick={(e) => e.stopPropagation()}>
+            <p className="cc-modal__eyebrow">Welcome to Pooker</p>
+            <h2 id="cc-how-title" className="cc-modal__title">
+              How to play
+            </h2>
+            <p className="cc-modal__lead">
+              Hidden checkers. Far pieces stay private until you get close — or Peek. On-chain games lock every piece.
+            </p>
+            <ol className="cc-modal__list">
+              <li>
+                <strong>Board</strong> — you always see your Gold pieces. Far Gray pieces stay hidden until you get next to them.
+              </li>
+              <li>
+                <strong>Lock</strong> — each piece is a locked box on the chain. Other people only see the lock, not the piece. Your app opens only the boxes you are allowed to see.
+              </li>
+              <li>
+                <strong>Move</strong> — tap your piece, then a glowing square. If you can jump, you must jump. Kings can slide any distance on diagonals.
+              </li>
+              <li>
+                <strong>Peek</strong> — spend coins to briefly see the middle of the board for one turn. The other side knows you peeked.
+              </li>
+              <li>
+                <strong>Play</strong> — vs Computer, open a random table, or invite a friend. When the board locks you will see encrypted · private · ready.
+              </li>
+              <li>
+                <strong>Win</strong> — capture or trap every Gray piece.
+              </li>
+            </ol>
+            <button
+              type="button"
+              className="cc-btn cc-btn--spell"
+              onClick={() => {
+                setHowOpen(false);
+                setModesOpen(true);
+              }}
+            >
+              Got it · choose table
+            </button>
+          </div>
+        </div>
+      )}
+
+      {modesOpen && phase === "lobby" && (
+        <div className="cc-modal cc-modal--rise" role="dialog" aria-modal="true" aria-labelledby="cc-modes-title">
+          <div className="cc-modal__cabinet" onClick={(e) => e.stopPropagation()}>
+            <div className="cc-modal__cabinet-bar" aria-hidden="true" />
+            <p className="cc-modal__eyebrow">Bird’s-eye · pick a table</p>
+            <h2 id="cc-modes-title" className="cc-modal__title">
+              How do you want to play?
+            </h2>
+            <p className="cc-modal__lead">
+              Encrypted tables lock every piece on-chain. Practice stays on your device.
+            </p>
+
+            <div className="cc-lock-grid cc-lock-grid--bird" role="group" aria-label="Play modes">
+              <button
+                type="button"
+                className="cc-lock-card"
+                disabled={busy || !chainReady}
+                onClick={() => {
+                  setModesOpen(false);
+                  void startSoloEncrypted();
+                }}
+              >
+                <span className="cc-lock-card__tag">Encrypted</span>
+                <strong>vs Computer</strong>
+                <span>Lock all pieces, then play vs Computer on-chain.</span>
+              </button>
+              <button
+                type="button"
+                className="cc-lock-card"
+                disabled={busy || !chainReady}
+                onClick={() => {
+                  setModesOpen(false);
+                  void startOpenTable();
+                }}
+              >
+                <span className="cc-lock-card__tag">Encrypted</span>
+                <strong>Random table</strong>
+                <span>Open a table. When someone joins, pieces encrypt and you play.</span>
+              </button>
+              <button
+                type="button"
+                className="cc-lock-card"
+                disabled={busy || !chainReady}
+                onClick={() => {
+                  setModesOpen(false);
+                  void startFriendHost();
+                }}
+              >
+                <span className="cc-lock-card__tag">Encrypted</span>
+                <strong>Invite friend</strong>
+                <span>Get a friend code. They join, then the board locks private.</span>
+              </button>
+              <button
+                type="button"
+                className="cc-lock-card cc-lock-card--soft"
+                disabled={busy}
+                onClick={() => {
+                  setModesOpen(false);
+                  startLocal();
+                }}
+              >
+                <span className="cc-lock-card__tag">Local</span>
+                <strong>Practice</strong>
+                <span>No chain. Same rules — hidden pieces until contact or Peek.</span>
+              </button>
+            </div>
+
+            <div className="cc-spell cc-spell--in-modal">
+              <strong>Join friend</strong>
+              <p>Paste the match number they sent. Board encrypts when the host locks it.</p>
+              <div className="cc-join-row">
+                <input
+                  className="cc-join-input"
+                  inputMode="numeric"
+                  placeholder="Match #"
+                  value={joinInput}
+                  onChange={(e) => setJoinInput(e.target.value)}
+                  disabled={busy || !chainReady}
+                  aria-label="Friend match number"
+                />
+                <button
+                  type="button"
+                  className="cc-btn cc-btn--spell"
+                  disabled={busy || !chainReady}
+                  onClick={() => {
+                    setModesOpen(false);
+                    void joinFriend();
+                  }}
+                >
+                  Join encrypted
+                </button>
+              </div>
+            </div>
+
+            {!chainReady && (
+              <p className="cc-modal__lead">On-chain tables need NEXT_PUBLIC_POOKER_ADDRESS in your env.</p>
+            )}
+
+            <button type="button" className="cc-btn" onClick={() => setModesOpen(false)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="cc-shell cc-shell--play">
+        <aside className="cc-pane cc-pane--left" aria-label="Play">
+          <span className="cc-pane__label">A · PLAY</span>
+          <h2 className="cc-pane__title">Match</h2>
+
+          {phase === "lobby" && (
+            <>
+              <div className="cc-spell">
+                <strong>Wallet</strong>
+                <p>
+                  {account
+                    ? `${shortAddr(account)} · ${walletKind === "system" ? "system handles this key" : "MetaMask"}`
+                    : "Connect MetaMask, or let the system create a wallet for you."}
+                </p>
+                <div className="cc-join-row">
+                  <button type="button" className="cc-btn cc-btn--spell" disabled={busy} onClick={() => void onConnect()}>
+                    {walletKind === "injected" && account ? "Reconnect MetaMask" : "Connect wallet"}
+                  </button>
+                  <button type="button" className="cc-btn" disabled={busy} onClick={() => void onSystemWallet()}>
+                    {walletKind === "system" && account ? "New system wallet" : "Let system handle wallet"}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="cc-btn cc-btn--spell"
+                disabled={busy || howOpen}
+                onClick={() => setModesOpen(true)}
+              >
+                Choose table
+              </button>
+            </>
+          )}
+
+          {phase === "waiting" && (
+            <div className="cc-ready cc-ready--wait" role="status">
+              <strong>Waiting for opponent</strong>
+              <p>{waitHint || "Share your match number."}</p>
+              <p className="cc-ready__sub">When they join, every piece locks on-chain.</p>
+              <button type="button" className="cc-btn" onClick={backLobby}>
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {phase === "sealing" && (
+            <div className="cc-ready cc-ready--lock" role="status">
+              <strong>Encrypting the board…</strong>
+              <p>{sealProgress || "Locking pieces…"}</p>
+              <p className="cc-ready__sub">Public chain sees locks only — not your army.</p>
+            </div>
+          )}
+
+          {phase === "play" && (
+            <>
+              {boardPrivate && fheLive && (
+                <div className="cc-ready cc-ready--ok" role="status">
+                  <strong>Board encrypted · private · ready</strong>
+                  <p>
+                    Match #{chainMatchId?.toString()} · {modeLabel}. FHE is live — only allowed squares open in your
+                    browser.
+                  </p>
+                </div>
+              )}
+              <div className={`cc-turn is-${myTurn ? "you" : state.winner ? "over" : "wait"}`} role="status">
+                {turnText}
+              </div>
+              <div className="cc-spell">
+                <strong>Pay to Peek</strong>
+                <p>
+                  Spend {state.glimpseCost} coins to see the middle for one turn
+                  {fheLive ? " (unlocks on-chain too)" : ""}.
+                </p>
+                <button
+                  type="button"
+                  className="cc-btn cc-btn--spell"
+                  disabled={busy || !!state.winner || state.peekLeft.player > 0 || bank < state.glimpseCost}
+                  onClick={() => void onPeek()}
+                >
+                  {state.peekLeft.player > 0 ? "Peek is on" : `Peek (−${state.glimpseCost})`}
+                </button>
+              </div>
+              <button type="button" className="cc-btn" onClick={backLobby}>
+                Leave to lobby
+              </button>
+            </>
+          )}
+
+          <p className="cc-log" role="status">
+            {log}
+          </p>
+        </aside>
+
+        <section className="cc-pane cc-pane--center" aria-label="Board">
+          <span className="cc-pane__label">B · BOARD</span>
+          <div className={`cc-board-wrap ${state.peekLeft.player > 0 ? "is-peeking" : ""} ${boardPrivate ? "is-private" : ""}`}>
+            {phase === "play" && (
+              <div className={`cc-turn cc-turn--board is-${myTurn ? "you" : state.winner ? "over" : "wait"}`}>
+                {turnText}
+              </div>
+            )}
+            {(phase === "sealing" || phase === "waiting") && (
+              <div className="cc-board-banner" role="status">
+                {phase === "sealing" ? "Encrypting pieces…" : "Table open — waiting to lock"}
+              </div>
+            )}
+            <div className="cc-legend">
+              <span>Gold = you</span>
+              <span>Gray = enemy (only when visible)</span>
+              <span>Empty dark = empty or hidden</span>
+              {boardPrivate && <span className="cc-legend__glow">Private · encrypted</span>}
+            </div>
+            <div
+              className={`cc-board ${state.peekLeft.player > 0 ? "is-peeking" : ""} ${boardPrivate ? "is-private" : ""}`}
+              role="grid"
+              aria-label="Checkers board"
+            >
+              {Array.from({ length: ciphercheck.CELLS }, (_, i) => {
+                const row = (i / ciphercheck.BOARD) | 0;
+                const col = i % ciphercheck.BOARD;
+                const dark = ciphercheck.isDark(row, col);
+                const cell = board[i] ?? 0;
+                const peekGlow =
+                  state.peekLeft.player > 0 &&
+                  (ciphercheck.BATTLE_LINE_ROWS as readonly number[]).includes(row);
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className={[
+                      "cc-cell",
+                      dark ? "is-dark" : "is-light",
+                      selected === i ? "is-sel" : "",
+                      targets.has(i) ? "is-target" : "",
+                      peekGlow ? "is-peek" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    disabled={!dark || phase !== "play" || busy || !!state.winner || !myTurn}
+                    onClick={() => void onCell(i)}
+                    aria-label={`Square ${row + 1},${col + 1}`}
+                  >
+                    {cell > 0 ? (
+                      <span className={`${pieceClass(cell)}${peekGlow ? " is-peek-piece" : ""}`} />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-/** Ruleset "ciphercheck-v1": fog-of-war English draughts. */
+/** Ruleset "ciphercheck-v1": fog-of-war draughts with flying kings. */
 export const CIPHERCHECK_RULESET_ID = "ciphercheck-v1";
 
 export const BOARD = 8;

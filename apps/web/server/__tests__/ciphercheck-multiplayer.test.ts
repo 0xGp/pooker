@@ -85,7 +85,7 @@ describe("Ciphercheck multiplayer backend", () => {
     expect(peek.ok).toBe(true);
   });
 
-  it("runs PvP with guest fog, table chat, whisper privacy, and stake queue", () => {
+  it("runs PvP with bird's-eye guest (full board), no guest chat, whisper privacy, stake", () => {
     const p1 = register("Amber");
     const p2 = register("Slate");
     const guest = register("Watcher");
@@ -119,9 +119,19 @@ describe("Ciphercheck multiplayer backend", () => {
     const gView = getMatchView(created.matchId, watch.seatToken);
     expect(gView.ok).toBe(true);
     if (!gView.ok) return;
-    // Opening: armies are not in contact → guest should see zero pieces
-    expect(gView.cells.every((c) => c === 0)).toBe(true);
+    // Bird's eye: full board visible from the opening
+    expect(gView.cells.some((c) => c !== 0)).toBe(true);
+    expect(gView.cells.filter((c) => c === 1 || c === 2).length).toBe(12);
+    expect(gView.cells.filter((c) => c === 3 || c === 4).length).toBe(12);
     expect(gView.legalMoves).toEqual([]);
+
+    const guestMsg = postChat({
+      matchId: created.matchId,
+      seatToken: watch.seatToken,
+      channel: "table",
+      body: "hello from stands",
+    });
+    expect(guestMsg.ok).toBe(false);
 
     const table = postChat({
       matchId: created.matchId,

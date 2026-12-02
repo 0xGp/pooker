@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { CiphercheckLive } from "../components/ciphercheck/CiphercheckLive";
+import { PookerConfidential } from "../components/ciphercheck/PookerConfidential";
 
 export const metadata: Metadata = {
-  title: "Pooker · Live",
-  description: "Pooker — fog checkers online: auto wallet, vs Computer, random PvP, Peek, chat.",
+  title: "Pooker",
+  description: "Pooker — hidden checkers. Locked pieces on-chain. Get close or Peek to see enemies.",
 };
 
 export default function HomePage() {
-  return <CiphercheckLive />;
+  return <PookerConfidential />;
 }

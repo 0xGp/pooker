@@ -28,7 +28,7 @@ Classic public checkers. Public chat-only with a fully public board. FHE as a st
 ## Multiplayer design
 
 ### Seats
-- **P1 (amber)** and **P2 (slate)** — same English draughts rules.
+- **P1 (amber)** and **P2 (slate)** — draughts with **flying kings** (any distance on diagonals).
 - Each client only receives **their fog view** (own pieces + adjacent enemies).
 - Hotseat mock now (pass the device). Real multipath: session keys + relay (no wallet popup per move).
 

@@ -16,12 +16,13 @@ export default function FairPlayPage() {
           <div className="prose">
             <h3>The game</h3>
             <p>
-              <strong>Pooker</strong> is fog-of-war checkers. You always see your pieces. Enemy pieces stay
-              hidden until you get next to them — or you spend coins to <strong>Peek</strong> at the middle of
-              the board for one turn (they get told you looked).
+              <strong>Pooker</strong> is checkers with hidden pieces. You always see your Gold army. Far
+              Gray pieces stay hidden until you get next to them — or you spend coins to <strong>Peek</strong>{" "}
+              at the middle of the board for one turn (they get told you looked). On-chain, each piece is a
+              locked box; your app only opens the ones you are allowed to see.
             </p>
             <h3>How to win</h3>
-            <p>Capture or trap every enemy piece. Same draughts rules: forced jumps, kings on the back row.</p>
+            <p>Capture or trap every Gray piece. Forced jumps; kings slide any distance on diagonals.</p>
             <h3>Fair play</h3>
             <ul className="check-list">
               <li>

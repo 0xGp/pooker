@@ -55,10 +55,19 @@ function forwardDir(side: Side): number {
   return side === "player" ? -1 : 1;
 }
 
-function dirsFor(cell: Cell, side: Side): readonly [number, number][] {
+const KING_DIRS: readonly [number, number][] = [
+  [-1, -1],
+  [-1, 1],
+  [1, -1],
+  [1, 1],
+];
+
+function manDirs(side: Side): readonly [number, number][] {
   const f = forwardDir(side);
-  if (isKing(cell)) return [[-1, -1], [-1, 1], [1, -1], [1, 1]];
-  return [[f, -1], [f, 1]];
+  return [
+    [f, -1],
+    [f, 1],
+  ];
 }
 
 function inBounds(r: number, c: number): boolean {
@@ -76,35 +85,85 @@ function promote(cell: Cell, to: number): Cell {
   return cell;
 }
 
+/** Men: one square forward-diagonal. Kings: fly any distance on all four diagonals. */
+function appendManMoves(
+  cells: Uint8Array,
+  side: Side,
+  from: number,
+  capturesOnly: boolean,
+  captures: Move[],
+  quiet: Move[],
+): void {
+  const r = (from / BOARD) | 0;
+  const c = from % BOARD;
+  for (const [dr, dc] of manDirs(side)) {
+    const r1 = r + dr;
+    const c1 = c + dc;
+    if (!inBounds(r1, c1)) continue;
+    const mid = idx(r1, c1);
+    const midCell = cells[mid]! as Cell;
+    if (midCell === 0) {
+      if (!capturesOnly) quiet.push({ from, to: mid, capture: null });
+      continue;
+    }
+    if (!enemy(midCell, side)) continue;
+    const r2 = r + dr * 2;
+    const c2 = c + dc * 2;
+    if (!inBounds(r2, c2)) continue;
+    const land = idx(r2, c2);
+    if (cells[land] !== 0) continue;
+    captures.push({ from, to: land, capture: mid });
+  }
+}
+
+/** Flying king: slide/capture along diagonals left/right and forward/back — any distance. */
+function appendKingMoves(
+  cells: Uint8Array,
+  side: Side,
+  from: number,
+  capturesOnly: boolean,
+  captures: Move[],
+  quiet: Move[],
+): void {
+  const r0 = (from / BOARD) | 0;
+  const c0 = from % BOARD;
+  for (const [dr, dc] of KING_DIRS) {
+    let r = r0 + dr;
+    let c = c0 + dc;
+    let seenEnemy: number | null = null;
+    while (inBounds(r, c)) {
+      const i = idx(r, c);
+      const cell = cells[i]! as Cell;
+      if (cell === 0) {
+        if (seenEnemy === null) {
+          if (!capturesOnly) quiet.push({ from, to: i, capture: null });
+        } else {
+          captures.push({ from, to: i, capture: seenEnemy });
+        }
+        r += dr;
+        c += dc;
+        continue;
+      }
+      if (seenEnemy !== null) break; // blocked after the jumped piece
+      if (!enemy(cell, side)) break; // own piece blocks
+      seenEnemy = i;
+      r += dr;
+      c += dc;
+    }
+  }
+}
+
 /** Legal moves for `side`. If `fromOnly` set, only that piece (multi-jump). */
 export function legalMoves(cells: Uint8Array, side: Side, fromOnly: number | null = null): Move[] {
   const captures: Move[] = [];
   const quiet: Move[] = [];
+  const capturesOnly = fromOnly !== null;
   for (let from = 0; from < CELLS; from++) {
     if (fromOnly !== null && from !== fromOnly) continue;
     const piece = cells[from]! as Cell;
     if (sideOf(piece) !== side) continue;
-    const r = (from / BOARD) | 0;
-    const c = from % BOARD;
-    for (const [dr, dc] of dirsFor(piece, side)) {
-      const r1 = r + dr;
-      const c1 = c + dc;
-      if (!inBounds(r1, c1)) continue;
-      const mid = idx(r1, c1);
-      const midCell = cells[mid]! as Cell;
-      if (midCell === 0) {
-        if (fromOnly !== null) continue; // mid multi-jump: only captures
-        quiet.push({ from, to: mid, capture: null });
-        continue;
-      }
-      if (!enemy(midCell, side)) continue;
-      const r2 = r + dr * 2;
-      const c2 = c + dc * 2;
-      if (!inBounds(r2, c2)) continue;
-      const land = idx(r2, c2);
-      if (cells[land] !== 0) continue;
-      captures.push({ from, to: land, capture: mid });
-    }
+    if (isKing(piece)) appendKingMoves(cells, side, from, capturesOnly, captures, quiet);
+    else appendManMoves(cells, side, from, capturesOnly, captures, quiet);
   }
   return captures.length > 0 ? captures : quiet;
 }
@@ -147,35 +206,11 @@ export function fogView(
 }
 
 /**
- * Watcher / guest fog: only pieces that touch an enemy are visible.
- * Lonely armies stay hidden so spectators never get a full-board dump.
+ * Bird's-eye / guest view: full clear board (everyone can watch play).
+ * Guests still cannot move or Peek — stake only.
  */
 export function fogViewGuest(cells: Uint8Array): Uint8Array {
-  const view = cells.slice();
-  for (let i = 0; i < CELLS; i++) {
-    const piece = cells[i]! as Cell;
-    if (piece === 0) continue;
-    const side = sideOf(piece);
-    if (!side) continue;
-    const r = (i / BOARD) | 0;
-    const c = i % BOARD;
-    let touching = false;
-    for (let dr = -1; dr <= 1 && !touching; dr++) {
-      for (let dc = -1; dc <= 1; dc++) {
-        if (dr === 0 && dc === 0) continue;
-        const rr = r + dr;
-        const cc = c + dc;
-        if (!inBounds(rr, cc)) continue;
-        const other = cells[idx(rr, cc)]! as Cell;
-        if (other !== 0 && sideOf(other) !== null && sideOf(other) !== side) {
-          touching = true;
-          break;
-        }
-      }
-    }
-    if (!touching) view[i] = 0;
-  }
-  return view;
+  return cells.slice();
 }
 
 export function countSide(cells: Uint8Array, side: Side): number {
@@ -253,7 +288,7 @@ export class CiphercheckMatch {
     return fogView(this.cells, viewer, this.peekLeft[viewer] > 0);
   }
 
-  /** Guests: only contact pieces (adjacent to an enemy). Far armies stay sealed. */
+  /** Guests: bird's-eye — full board, no fog. */
   visibleForGuest(): Uint8Array {
     return fogViewGuest(this.cells);
   }

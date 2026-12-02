@@ -48,6 +48,7 @@ export function CiphercheckGame() {
   const [channel, setChannel] = useState<"table" | "sealed">("table");
   const [msgId, setMsgId] = useState(2);
   const [bank, setBank] = useState(100);
+  const [howOpen, setHowOpen] = useState(true);
 
   const state = useMemo(() => {
     void tick;
@@ -240,6 +241,9 @@ export function CiphercheckGame() {
           </div>
         </div>
         <div className="cc-header__actions">
+          <button type="button" className="cc-btn" onClick={() => setHowOpen(true)}>
+            How to play
+          </button>
           <button type="button" className="cc-btn" onClick={() => restart(mode)}>
             New game
           </button>
@@ -255,6 +259,42 @@ export function CiphercheckGame() {
           </button>
         </div>
       </header>
+
+      {howOpen && (
+        <div
+          className="cc-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cc-how-offline-title"
+          onClick={() => setHowOpen(false)}
+        >
+          <div className="cc-modal__card" onClick={(e) => e.stopPropagation()}>
+            <h2 id="cc-how-offline-title" className="cc-modal__title">
+              How to play
+            </h2>
+            <ol className="cc-modal__list">
+              <li>
+                <strong>Move</strong> — tap your piece, then a glowing square. Jumps are forced.
+              </li>
+              <li>
+                <strong>Fog</strong> — far pieces stay hidden until you get close.
+              </li>
+              <li>
+                <strong>Peek</strong> — pay coins to see the middle for one turn.
+              </li>
+              <li>
+                <strong>Kings</strong> — crown on the far row; kings fly any distance on diagonals.
+              </li>
+              <li>
+                <strong>Chat</strong> — open = everyone; secret = only you two.
+              </li>
+            </ol>
+            <button type="button" className="cc-btn cc-btn--spell" onClick={() => setHowOpen(false)}>
+              Got it · play
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="cc-shell">
         {/* Left — controls */}
@@ -334,14 +374,6 @@ export function CiphercheckGame() {
             <p className="cc-over">{seatShort(state.winner)} wins!</p>
           )}
 
-          <div className="cc-how">
-            <strong>How to play</strong>
-            <ol>
-              <li>Tap your piece, then a glowing square.</li>
-              <li>If you can jump, you must jump.</li>
-              <li>Far pieces stay hidden until you get close.</li>
-            </ol>
-          </div>
         </aside>
 
         {/* Center — board */}
@@ -462,14 +494,6 @@ export function CiphercheckGame() {
             </div>
           </div>
 
-          <div className="cc-tips">
-            <h2>Remember</h2>
-            <ol>
-              <li>Get close = see them free</li>
-              <li>Peek = pay coins for a look</li>
-              <li>Secret chat = only you two</li>
-            </ol>
-          </div>
         </aside>
       </div>
     </div>

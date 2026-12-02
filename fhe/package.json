@@ -1,0 +1,13 @@
+{
+  "name": "fhe",
+  "version": "1.0.0",
+  "description": "**Core only:** encrypted board + vision allow + Peek + move reseal.   Contract: [`contracts/Pooker.sol`](contracts/Pooker.sol)",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}

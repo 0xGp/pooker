@@ -1,41 +1,59 @@
-# Season 5 FHE contracts (Zama)
+# Pooker FHE (Zama)
 
-Solidity stubs for Sepolia via Zama FHEVM.
+**Core only:** encrypted board + vision allow + Peek + move reseal.  
+Contract: [`contracts/Pooker.sol`](contracts/Pooker.sol)
 
-## Setup
+Uses **current** Zama stack:
+
+| Layer | Package / doc |
+| --- | --- |
+| Solidity | `@fhevm/solidity` + `ZamaEthereumConfig` |
+| Frontend | `@zama-fhe/sdk` (viem) — **not** legacy `@zama-fhe/relayer-sdk` |
+| Docs | https://docs.zama.org/protocol |
+
+## Setup (Hardhat template)
 
 ```bash
 npx @fhevm/hardhat-template
-# copy Cipherfleet.sol and/or Cipherdraft.sol under contracts/
+# copy contracts/Pooker.sol into that project's contracts/
+npx hardhat compile
 npx hardhat test
 npx hardhat deploy --network sepolia
 ```
 
-Docs: https://docs.zama.org/protocol/solidity-guides/getting-started/quick-start-tutorial
+Then in `apps/web/.env.local`:
 
-## Cipherfleet (Sudoku Battleship)
+```bash
+NEXT_PUBLIC_POOKER_ADDRESS=0x...
+NEXT_PUBLIC_SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com
+# optional override; default Sepolia preset:
+# NEXT_PUBLIC_ZAMA_RELAYER_URL=https://relayer.testnet.zama.org
+```
 
-| Game action | FHE op |
+Install (already in web package):
+
+```bash
+pnpm --filter @skill-arena/web add @zama-fhe/sdk
+```
+
+## FHE map
+
+| Action | Op |
 | --- | --- |
-| Seal fleet cell | `FHE.fromExternal` → `euint8` (0 water, 1–9 digit) |
-| Fire | `FHE.ne` + `FHE.select` → public result code |
-| Hit digit | `FHE.allow` → attacker decrypts Relic clue |
+| Solo match | `createSoloMatch()` (same wallet = both seats) |
+| Seal cell(s) | `sealCells` · `fromExternal` → `allowThis` + `allow(sealer)` |
+| Contact / vision | `openVisionBatch` · `FHE.allow` |
+| Peek mid rows | `peekBattleLine` · cells 24–39 |
+| Occupied? | `FHE.ne(cell, 0)` |
+| Move | `applyMove` reseal from/to/capture |
 
-## Cipherdraft (sealed draft)
+UI: home page is **Confidential** (`PookerConfidential`) — Seal & play (FHE) or Practice fog (local).
 
-| Game action | FHE op |
-| --- | --- |
-| Lock pick + priority | `FHE.fromExternal` → two `euint8` |
-| Collision | `FHE.eq(p1Pick, p2Pick)` |
-| Priority winner | `FHE.gt` + `FHE.select` |
-| Tie-break | `FHE.rand*` (next revision) |
+Frontend helper: `apps/web/lib/pooker-fhe.ts`
 
-## Ciphercheck (fog checkers)
+- `sdk.encrypt({ values: [{ type: "euint8", value }], contractAddress, userAddress })`
+- `sdk.decryption.decryptValues([{ encryptedValue, contractAddress }])`
 
-| Game action | FHE op |
-| --- | --- |
-| Seal enemy cell | `FHE.fromExternal` → `euint8` (0/1/2) |
-| Vision open | `FHE.allow` on adjacent cells only |
-| Capture check | `FHE.ne(cell, 0)` under encryption |
+## Litmus
 
-Local mocks: `/play/cipherfleet`, `/play/cipherdraft`, `/play/ciphercheck`.
+If a public explorer showed every enemy piece, Pooker would not exist — only ACL-allowed handles decrypt.

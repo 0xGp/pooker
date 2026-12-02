@@ -523,8 +523,11 @@ export function postChat(input: {
   const body = input.body.trim().slice(0, 280);
   if (!body) return { ok: false, error: "Empty message.", status: 400 };
 
+  if (seat.role === "guest") {
+    return { ok: false, error: "Bird's eye can stake only — no messages.", status: 403 };
+  }
+
   if (input.channel === "whisper") {
-    if (seat.role === "guest") return { ok: false, error: "Guests cannot whisper.", status: 403 };
     if (!input.toSeat || input.toSeat === seat.role) {
       return { ok: false, error: "Whisper needs a peer seat.", status: 400 };
     }

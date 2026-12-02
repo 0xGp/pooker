@@ -40,4 +40,35 @@ describe("ciphercheck", () => {
       expect(isPlayer(m.state.cells[mv.from]! as 1 | 2)).toBe(true);
     }
   });
+
+  it("lets a flying king slide any distance on diagonals", () => {
+    const cells = new Uint8Array(64);
+    // Player king on dark square near center; clear path down-right and up-left
+    cells[idx(4, 3)] = 2;
+    const moves = legalMoves(cells, "player");
+    const tos = new Set(moves.map((m) => m.to));
+    expect(tos.has(idx(3, 2))).toBe(true);
+    expect(tos.has(idx(2, 1))).toBe(true);
+    expect(tos.has(idx(1, 0))).toBe(true);
+    expect(tos.has(idx(5, 4))).toBe(true);
+    expect(tos.has(idx(6, 5))).toBe(true);
+    expect(tos.has(idx(7, 6))).toBe(true);
+    expect(moves.every((m) => m.capture === null)).toBe(true);
+  });
+
+  it("lets a flying king capture from distance and land beyond", () => {
+    const cells = new Uint8Array(64);
+    cells[idx(7, 0)] = 2; // player king
+    cells[idx(4, 3)] = 3; // cpu man on same diagonal
+    const moves = legalMoves(cells, "player").filter((m) => m.capture !== null);
+    expect(moves.length).toBeGreaterThan(0);
+    expect(moves.every((m) => m.capture === idx(4, 3))).toBe(true);
+    expect(moves.some((m) => m.to === idx(3, 4))).toBe(true);
+    expect(moves.some((m) => m.to === idx(2, 5))).toBe(true);
+    expect(moves.some((m) => m.to === idx(0, 7))).toBe(true);
+  });
 });
+
+function idx(row: number, col: number): number {
+  return row * 8 + col;
+}

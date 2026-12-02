@@ -1,5 +1,11 @@
 const DEVICE_KEY = "cc.device.v1";
 
+/** Per-tab storage so multiple browser tabs can be different seats while testing. */
+function store(): Storage {
+  if (typeof window === "undefined") throw new Error("No window");
+  return window.sessionStorage;
+}
+
 export type DeviceSession = {
   deviceId: string;
   deviceSecret: string;
@@ -55,7 +61,7 @@ async function read<T>(res: Response): Promise<T> {
 export function loadDevice(): DeviceSession | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(DEVICE_KEY);
+    const raw = store().getItem(DEVICE_KEY);
     if (!raw) return null;
     return JSON.parse(raw) as DeviceSession;
   } catch {
@@ -64,11 +70,11 @@ export function loadDevice(): DeviceSession | null {
 }
 
 export function saveDevice(session: DeviceSession): void {
-  localStorage.setItem(DEVICE_KEY, JSON.stringify(session));
+  store().setItem(DEVICE_KEY, JSON.stringify(session));
 }
 
 export function clearDevice(): void {
-  localStorage.removeItem(DEVICE_KEY);
+  store().removeItem(DEVICE_KEY);
 }
 
 export async function registerDevice(displayName: string): Promise<DeviceSession> {
@@ -208,6 +214,21 @@ export async function sendChat(
       method: "POST",
       headers: headers(null, seatToken),
       body: JSON.stringify({ channel, body, toSeat }),
+    }),
+  );
+}
+
+export async function queueStake(
+  matchId: string,
+  seatToken: string,
+  pick: "player" | "cpu",
+  amountMock: number,
+): Promise<{ intentId: string }> {
+  return read(
+    await fetch(`/api/ciphercheck/matches/${matchId}/stake`, {
+      method: "POST",
+      headers: headers(null, seatToken),
+      body: JSON.stringify({ pick, amountMock }),
     }),
   );
 }

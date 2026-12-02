@@ -1,0 +1,372 @@
+/**
+ * Pooker ↔ Zama FHEVM client (@zama-fhe/sdk).
+ * Docs: https://docs.zama.org/protocol/sdk/getting-started/quick-start
+ */
+
+import { ZamaSDK } from "@zama-fhe/sdk";
+import { sepolia as sepoliaFhe, type FheChain } from "@zama-fhe/sdk/chains";
+import { createConfig } from "@zama-fhe/sdk/viem";
+import { web } from "@zama-fhe/sdk/web";
+import {
+  createPublicClient,
+  createWalletClient,
+  custom,
+  getAddress,
+  http,
+  type Account,
+  type Address,
+  type Hex,
+  type PublicClient,
+  type WalletClient,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { sepolia } from "viem/chains";
+import { NO_CAPTURE, POOKER_ABI } from "./pooker-abi";
+
+export const POOKER_ADDRESS = (process.env.NEXT_PUBLIC_POOKER_ADDRESS || "") as Address | "";
+export { NO_CAPTURE };
+
+const SEAL_CHUNK = 8;
+const MANAGED_KEY = "pooker.managedKey.v1";
+
+/** Injected (MetaMask) or system-managed private key in this browser. */
+let managedPrivateKey: Hex | null = null;
+let managedAccount: Account | null = null;
+
+function readStoredManagedKey(): Hex | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(MANAGED_KEY);
+    if (!raw || !/^0x[a-fA-F0-9]{64}$/.test(raw)) return null;
+    return raw as Hex;
+  } catch {
+    return null;
+  }
+}
+
+export function clearManagedPookerWallet(): void {
+  managedPrivateKey = null;
+  managedAccount = null;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(MANAGED_KEY);
+    } catch {
+      // ignore
+    }
+  }
+  disposePookerSdk();
+}
+
+export function setManagedPookerWallet(privateKey: Hex): Address {
+  const account = privateKeyToAccount(privateKey);
+  managedPrivateKey = privateKey;
+  managedAccount = account;
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(MANAGED_KEY, privateKey);
+  }
+  disposePookerSdk();
+  return account.address;
+}
+
+/** Restore system wallet from this browser if one was created earlier. */
+export function restoreManagedPookerWallet(): Address | null {
+  const pk = readStoredManagedKey();
+  if (!pk) return null;
+  return setManagedPookerWallet(pk);
+}
+
+export function hasManagedPookerWallet(): boolean {
+  return Boolean(managedPrivateKey || readStoredManagedKey());
+}
+
+export function pookerConfigured(): boolean {
+  return typeof POOKER_ADDRESS === "string" && /^0x[a-fA-F0-9]{40}$/.test(POOKER_ADDRESS);
+}
+
+function sepoliaRpc(): string {
+  return process.env.NEXT_PUBLIC_SEPOLIA_RPC || process.env.NEXT_PUBLIC_RPC_URL || sepoliaFhe.network;
+}
+
+function pookerChain(): FheChain {
+  return {
+    ...sepoliaFhe,
+    network: sepoliaRpc(),
+    relayerUrl: process.env.NEXT_PUBLIC_ZAMA_RELAYER_URL || sepoliaFhe.relayerUrl,
+  } as const satisfies FheChain;
+}
+
+export function getPookerPublicClient(): PublicClient {
+  return createPublicClient({
+    chain: sepolia,
+    transport: http(sepoliaRpc()),
+  });
+}
+
+export async function getBrowserWalletClient(): Promise<WalletClient> {
+  const eth =
+    typeof window !== "undefined"
+      ? (window as Window & { ethereum?: Parameters<typeof custom>[0] }).ethereum
+      : undefined;
+  if (!eth) throw new Error("No browser wallet. Install MetaMask (Sepolia).");
+  return createWalletClient({
+    chain: sepolia,
+    transport: custom(eth),
+  });
+}
+
+/** Prefer system-managed key when set; otherwise MetaMask. */
+export async function getPookerWalletClient(): Promise<WalletClient> {
+  if (!managedPrivateKey) {
+    const stored = readStoredManagedKey();
+    if (stored) setManagedPookerWallet(stored);
+  }
+  if (managedPrivateKey && managedAccount) {
+    return createWalletClient({
+      account: managedAccount,
+      chain: sepolia,
+      transport: http(sepoliaRpc()),
+    });
+  }
+  return getBrowserWalletClient();
+}
+
+export async function connectPookerWallet(): Promise<Address> {
+  clearManagedPookerWallet();
+  const eth =
+    typeof window !== "undefined"
+      ? (window as Window & { ethereum?: Parameters<typeof custom>[0] }).ethereum
+      : undefined;
+  if (!eth) throw new Error("No browser wallet. Install MetaMask (Sepolia).");
+  const accounts = (await eth.request({ method: "eth_requestAccounts" })) as string[];
+  if (!accounts[0]) throw new Error("Wallet returned no account.");
+  try {
+    await eth.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: `0x${sepolia.id.toString(16)}` }],
+    });
+  } catch {
+    // User may already be on Sepolia or reject — continue; writes will fail clearly.
+  }
+  disposePookerSdk();
+  return getAddress(accounts[0]);
+}
+
+/** Let the app create + keep a Sepolia wallet in this browser (no MetaMask). */
+export async function useSystemPookerWallet(privateKey?: Hex): Promise<Address> {
+  const { generatePrivateKey } = await import("viem/accounts");
+  const pk = privateKey ?? generatePrivateKey();
+  return setManagedPookerWallet(pk);
+}
+
+let sdkSingleton: ZamaSDK | null = null;
+
+export async function getPookerSdk(): Promise<ZamaSDK> {
+  if (typeof window === "undefined") throw new Error("Pooker SDK is browser-only.");
+  if (sdkSingleton) return sdkSingleton;
+  const chain = pookerChain();
+  const config = createConfig({
+    chains: [chain],
+    publicClient: getPookerPublicClient(),
+    walletClient: await getPookerWalletClient(),
+    relayers: { [chain.id]: web() },
+  });
+  sdkSingleton = new ZamaSDK(config);
+  return sdkSingleton;
+}
+
+export function disposePookerSdk(): void {
+  sdkSingleton?.dispose();
+  sdkSingleton = null;
+}
+
+async function waitTx(hash: Hex): Promise<void> {
+  await getPookerPublicClient().waitForTransactionReceipt({ hash });
+}
+
+async function writeAndWait(
+  account: Address,
+  functionName: string,
+  args: readonly unknown[],
+): Promise<Hex> {
+  if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
+  const wallet = await getPookerWalletClient();
+  const hash = await wallet.writeContract({
+    chain: sepolia,
+    account: managedAccount ?? account,
+    address: POOKER_ADDRESS as Address,
+    abi: POOKER_ABI,
+    functionName: functionName as "createSoloMatch",
+    args: args as never,
+  });
+  await waitTx(hash);
+  return hash;
+}
+
+export async function readMatch(matchId: bigint) {
+  if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
+  return getPookerPublicClient().readContract({
+    address: POOKER_ADDRESS as Address,
+    abi: POOKER_ABI,
+    functionName: "matches",
+    args: [matchId],
+  });
+}
+
+export async function readCellHandle(matchId: bigint, cell: number): Promise<Hex> {
+  if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
+  return getPookerPublicClient().readContract({
+    address: POOKER_ADDRESS as Address,
+    abi: POOKER_ABI,
+    functionName: "getCell",
+    args: [matchId, cell],
+  }) as Promise<Hex>;
+}
+
+export async function readNextMatchId(): Promise<bigint> {
+  if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
+  return getPookerPublicClient().readContract({
+    address: POOKER_ADDRESS as Address,
+    abi: POOKER_ABI,
+    functionName: "nextMatchId",
+  }) as Promise<bigint>;
+}
+
+/** Create solo FHE match (vs Computer). Returns new match id. */
+export async function createSoloOnchainMatch(account: Address): Promise<bigint> {
+  const before = await readNextMatchId();
+  await writeAndWait(account, "createSoloMatch", []);
+  return before;
+}
+
+export async function createOnchainMatch(account: Address): Promise<bigint> {
+  const before = await readNextMatchId();
+  await writeAndWait(account, "createMatch", []);
+  return before;
+}
+
+export async function joinOnchainMatch(account: Address, matchId: bigint): Promise<Hex> {
+  return writeAndWait(account, "joinMatch", [matchId]);
+}
+
+export async function encryptPieces(
+  pieces: number[],
+  userAddress: Address,
+): Promise<{ handles: Hex[]; inputProof: Hex }> {
+  if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
+  const sdk = await getPookerSdk();
+  const { encryptedValues, inputProof } = await sdk.encrypt({
+    values: pieces.map((p) => ({ type: "euint8" as const, value: BigInt(p) })),
+    contractAddress: POOKER_ADDRESS as Address,
+    userAddress,
+  });
+  return { handles: [...encryptedValues], inputProof };
+}
+
+/** Seal occupied (and optional empty) cells in chunks. */
+export async function sealBoardCells(
+  account: Address,
+  matchId: bigint,
+  cells: Uint8Array | number[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<void> {
+  const entries: { cell: number; piece: number }[] = [];
+  for (let i = 0; i < cells.length; i++) {
+    const piece = cells[i]!;
+    if (piece === 0) continue; // empty stays implicit fog/empty
+    entries.push({ cell: i, piece });
+  }
+  const total = entries.length;
+  let done = 0;
+  for (let i = 0; i < entries.length; i += SEAL_CHUNK) {
+    const chunk = entries.slice(i, i + SEAL_CHUNK);
+    const { handles, inputProof } = await encryptPieces(
+      chunk.map((e) => e.piece),
+      account,
+    );
+    await writeAndWait(account, "sealCells", [
+      matchId,
+      chunk.map((e) => e.cell),
+      handles,
+      inputProof,
+    ]);
+    done += chunk.length;
+    onProgress?.(done, total);
+  }
+}
+
+export async function markBoardSealed(account: Address, matchId: bigint): Promise<Hex> {
+  return writeAndWait(account, "markBoardSealed", [matchId]);
+}
+
+export async function openVisionBatch(account: Address, matchId: bigint, cells: number[]): Promise<Hex | null> {
+  if (cells.length === 0) return null;
+  return writeAndWait(account, "openVisionBatch", [matchId, cells]);
+}
+
+export async function peekBattleLine(account: Address, matchId: bigint): Promise<Hex> {
+  return writeAndWait(account, "peekBattleLine", [matchId]);
+}
+
+export async function applyEncryptedMove(args: {
+  account: Address;
+  matchId: bigint;
+  from: number;
+  to: number;
+  capture: number | null;
+  pieceFrom: number;
+  pieceTo: number;
+  pieceCapture: number;
+}): Promise<Hex> {
+  const { handles, inputProof } = await encryptPieces(
+    [args.pieceFrom, args.pieceTo, args.pieceCapture],
+    args.account,
+  );
+  return writeAndWait(args.account, "applyMove", [
+    args.matchId,
+    args.from,
+    args.to,
+    args.capture ?? NO_CAPTURE,
+    handles[0],
+    handles[1],
+    handles[2],
+    inputProof,
+  ]);
+}
+
+export async function decryptAllowedCells(
+  matchId: bigint,
+  cells: number[],
+): Promise<Record<number, number>> {
+  if (!pookerConfigured() || cells.length === 0) return {};
+  const sdk = await getPookerSdk();
+  const inputs: { encryptedValue: Hex; contractAddress: Address; cell: number }[] = [];
+  for (const cell of cells) {
+    const handle = await readCellHandle(matchId, cell);
+    if (!handle || handle === "0x0000000000000000000000000000000000000000000000000000000000000000") continue;
+    inputs.push({ encryptedValue: handle, contractAddress: POOKER_ADDRESS as Address, cell });
+  }
+  if (inputs.length === 0) return {};
+  try {
+    const values = await sdk.decryption.decryptValues(
+      inputs.map(({ encryptedValue, contractAddress }) => ({ encryptedValue, contractAddress })),
+    );
+    const out: Record<number, number> = {};
+    for (const { encryptedValue, cell } of inputs) {
+      const clear = values[encryptedValue];
+      if (typeof clear === "bigint") out[cell] = Number(clear);
+      else if (typeof clear === "number") out[cell] = clear;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Cells the viewer may decrypt (whatever fog view currently shows). */
+export function visionCellIndexes(_plaintext: Uint8Array | number[], fogged: Uint8Array | number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < fogged.length; i++) {
+    if ((fogged[i] ?? 0) !== 0) out.push(i);
+  }
+  return out;
+}

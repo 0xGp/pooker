@@ -8,11 +8,13 @@ import {
   createMatch,
   exportKey,
   getView,
+  joinMatch,
   joinQueue,
   listChat,
   loadDevice,
   peek,
   playMove,
+  queueStake,
   registerDevice,
   sendChat,
   type ChatMessage,
@@ -41,6 +43,27 @@ function mySide(role: MatchView["role"]): "player" | "cpu" | null {
   return null;
 }
 
+function seatLabel(side: "player" | "cpu"): string {
+  return side === "player" ? "Gold (P1)" : "Gray (P2)";
+}
+
+function turnBanner(view: MatchView | null): { text: string; kind: "you" | "wait" | "watch" | "over" | "idle" } {
+  if (!view) return { text: "Not in a match", kind: "idle" };
+  if (view.winner) {
+    const youWin =
+      (view.winner === "player" && view.role === "p1") || (view.winner === "cpu" && view.role === "p2");
+    return { text: youWin ? "Match over — you win" : view.winner === "draw" ? "Match over — draw" : "Match over — rival wins", kind: "over" };
+  }
+  if (view.role === "guest") {
+    return { text: `Bird's eye — full board · ${seatLabel(view.turn)} to play`, kind: "watch" };
+  }
+  const side = mySide(view.role);
+  if (side && view.turn === side) {
+    return { text: "Your turn to play — tap a piece, then a glow square", kind: "you" };
+  }
+  return { text: `Waiting — ${seatLabel(view.turn)}'s turn`, kind: "wait" };
+}
+
 export function CiphercheckLive() {
   const { muted, toggleMuted, sfx } = useSound();
   const [phase, setPhase] = useState<Phase>("boot");
@@ -57,6 +80,10 @@ export function CiphercheckLive() {
   const [draft, setDraft] = useState("");
   const [exported, setExported] = useState<string | null>(null);
   const [devWallet, setDevWallet] = useState<string | null>(null);
+  const [joinId, setJoinId] = useState("");
+  const [stakePick, setStakePick] = useState<"player" | "cpu">("player");
+  const [stakeAmt, setStakeAmt] = useState(25);
+  const [howOpen, setHowOpen] = useState(true);
 
   useEffect(() => {
     const d = loadDevice();
@@ -201,6 +228,55 @@ export function CiphercheckLive() {
     }
   };
 
+  const startInvite = async () => {
+    if (!device) return;
+    setBusy(true);
+    try {
+      const m = await createMatch(device, "pvp");
+      setMatchId(m.matchId);
+      setSeatToken(m.seatToken);
+      setBank(100);
+      setSelected(null);
+      setPhase("play");
+      setLog(`Invite match ready. Share ID: ${m.matchId} — friend joins as Play, or Watch for bird's eye.`);
+      sfx.play("start");
+      await refresh(m.matchId, m.seatToken);
+    } catch (e) {
+      setLog(e instanceof Error ? e.message : "Could not create invite");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const enterMatch = async (as: "p2" | "guest") => {
+    if (!device) return;
+    const id = joinId.trim();
+    if (!id) {
+      setLog("Paste a match ID first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const j = await joinMatch(device, id, as);
+      setMatchId(id);
+      setSeatToken(j.seatToken);
+      setBank(100);
+      setSelected(null);
+      setPhase("play");
+      setLog(
+        as === "guest"
+          ? "Bird's eye on — full board visible. No moves, no Peek, no chat — stake only."
+          : "Joined as Gray. Fog is on — far Gold stays hidden.",
+      );
+      sfx.play("start");
+      await refresh(id, j.seatToken);
+    } catch (e) {
+      setLog(e instanceof Error ? e.message : "Join failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const leaveQueue = async () => {
     if (!device) return;
     await cancelQueue(device).catch(() => undefined);
@@ -246,7 +322,13 @@ export function CiphercheckLive() {
       } else if (next.notify) {
         setLog(next.notify);
       } else {
-        setLog(`Move ${next.moveN}. Fog updates after every play.`);
+        const nextSide = mySide(next.role);
+        const yours = nextSide && next.turn === nextSide;
+        setLog(
+          yours
+            ? `Move ${next.moveN}. Your turn to play.`
+            : `Move ${next.moveN}. Waiting — ${seatLabel(next.turn)}'s turn.`,
+        );
       }
       const c = await listChat(matchId, seatToken);
       setChat(c.messages);
@@ -279,6 +361,10 @@ export function CiphercheckLive() {
 
   const onSend = async () => {
     if (!matchId || !seatToken || !draft.trim()) return;
+    if (view?.role === "guest") {
+      setLog("Bird's eye cannot send messages — stake only.");
+      return;
+    }
     try {
       await sendChat(matchId, seatToken, "table", draft.trim());
       setDraft("");
@@ -286,6 +372,25 @@ export function CiphercheckLive() {
       setChat(c.messages);
     } catch (e) {
       setLog(e instanceof Error ? e.message : "Chat failed");
+    }
+  };
+
+  const onStake = async () => {
+    if (!matchId || !seatToken || !view || view.role !== "guest") return;
+    if (bank < stakeAmt) {
+      setLog(`Need ${stakeAmt} coins to stake.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      await queueStake(matchId, seatToken, stakePick, stakeAmt);
+      setBank((b) => b - stakeAmt);
+      setLog(`Stake queued: ${stakeAmt} on ${seatLabel(stakePick)}.`);
+      sfx.play("clear");
+    } catch (e) {
+      setLog(e instanceof Error ? e.message : "Stake failed");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -303,6 +408,7 @@ export function CiphercheckLive() {
   const seenEnemy = view ? view.cells.filter((c) => c === 3 || c === 4).length : 0;
   const side = view ? mySide(view.role) : null;
   const myTurn = !!(view && side && view.turn === side && !view.winner);
+  const turn = turnBanner(view);
 
   return (
     <div className="cc">
@@ -333,7 +439,16 @@ export function CiphercheckLive() {
               <strong>{seenEnemy}</strong>
               <span>seen</span>
             </div>
+            {phase === "play" && view && (
+              <div className={`cc-pill cc-pill--turn is-${turn.kind}`} aria-live="polite">
+                <strong>{turn.kind === "you" ? "YOU" : turn.kind === "wait" ? "WAIT" : turn.kind === "watch" ? "WATCH" : turn.kind === "over" ? "DONE" : "—"}</strong>
+                <span>{turn.kind === "you" ? "your turn" : turn.kind === "wait" ? seatLabel(view.turn) : turn.kind === "watch" ? seatLabel(view.turn) : "match"}</span>
+              </div>
+            )}
           </div>
+          <button type="button" className="cc-btn" onClick={() => setHowOpen(true)}>
+            How to play
+          </button>
           <button
             type="button"
             className="cc-btn"
@@ -347,13 +462,51 @@ export function CiphercheckLive() {
         </div>
       </header>
 
+      {howOpen && (
+        <div
+          className="cc-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cc-how-title"
+          onClick={() => setHowOpen(false)}
+        >
+          <div className="cc-modal__card" onClick={(e) => e.stopPropagation()}>
+            <h2 id="cc-how-title" className="cc-modal__title">
+              How to play Pooker
+            </h2>
+            <ol className="cc-modal__list">
+              <li>
+                <strong>Goal</strong> — capture or trap every Gray piece. Gold is P1; Gray is P2 / Computer.
+              </li>
+              <li>
+                <strong>Move</strong> — tap your piece, then a glowing square. If you can jump, you must jump.
+              </li>
+              <li>
+                <strong>Fog</strong> — far enemies stay hidden until you walk next to them.
+              </li>
+              <li>
+                <strong>Peek</strong> — pay coins to see the middle rows for one turn (opponent gets a notify).
+              </li>
+              <li>
+                <strong>Kings</strong> — reach the far row to crown; kings fly any distance on diagonals.
+              </li>
+              <li>
+                <strong>Modes</strong> — vs Computer, Create invite / Join, Find random, or Watch (bird&apos;s eye:
+                full board, stake only, no chat).
+              </li>
+            </ol>
+            <button type="button" className="cc-btn cc-btn--spell" onClick={() => setHowOpen(false)}>
+              Got it · play
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="cc-shell">
         <aside className="cc-pane cc-pane--left" aria-label="Play">
           <span className="cc-pane__label">A · LIVE</span>
-          <h2 className="cc-pane__title">How to win</h2>
-          <p className="cc-pane__text">
-            Capture every Gray piece (or trap them). Far enemies stay fogged until you walk up — or pay to Peek.
-          </p>
+          <h2 className="cc-pane__title">Match</h2>
+          <p className="cc-pane__text">Register, then pick vs Computer, invite a friend, or find a rival.</p>
 
           {!device && (
             <div className="cc-spell">
@@ -373,17 +526,41 @@ export function CiphercheckLive() {
           )}
 
           {device && phase === "lobby" && (
-            <div className="cc-modes">
-              <button type="button" className="cc-mode is-on" disabled={busy} onClick={() => void startCpu()}>
-                vs Computer
-              </button>
-              <button type="button" className="cc-mode" disabled={busy} onClick={() => void startRandom()}>
-                Find random rival
-              </button>
-              <button type="button" className="cc-mode" disabled={busy} onClick={() => void onExport()}>
-                Export key
-              </button>
-            </div>
+            <>
+              <div className="cc-modes">
+                <button type="button" className="cc-mode is-on" disabled={busy} onClick={() => void startCpu()}>
+                  vs Computer
+                </button>
+                <button type="button" className="cc-mode" disabled={busy} onClick={() => void startInvite()}>
+                  Create invite
+                </button>
+                <button type="button" className="cc-mode" disabled={busy} onClick={() => void startRandom()}>
+                  Find random rival
+                </button>
+                <button type="button" className="cc-mode" disabled={busy} onClick={() => void onExport()}>
+                  Export key
+                </button>
+              </div>
+              <div className="cc-spell">
+                <strong>Join / bird&apos;s eye</strong>
+                <p>Paste a match ID. Play = Gray. Watch = full board, stake only (no chat).</p>
+                <input
+                  className="cc-chat__input"
+                  value={joinId}
+                  onChange={(e) => setJoinId(e.target.value)}
+                  placeholder="Match ID"
+                  aria-label="Match ID"
+                />
+                <div className="cc-modes">
+                  <button type="button" className="cc-mode" disabled={busy} onClick={() => void enterMatch("p2")}>
+                    Join play
+                  </button>
+                  <button type="button" className="cc-mode" disabled={busy} onClick={() => void enterMatch("guest")}>
+                    Watch (bird&apos;s eye)
+                  </button>
+                </div>
+              </div>
+            </>
           )}
 
           {phase === "queue" && (
@@ -398,20 +575,66 @@ export function CiphercheckLive() {
 
           {phase === "play" && view && (
             <>
-              <div className="cc-spell">
-                <strong>Pay to Peek</strong>
-                <p>
-                  {view.glimpseCost} coins → see the middle for one turn. Opponent gets a notify.
-                </p>
-                <button
-                  type="button"
-                  className="cc-btn cc-btn--spell"
-                  disabled={busy || !!view.winner || view.peekLeft > 0 || bank < view.glimpseCost || view.role === "guest"}
-                  onClick={() => void onPeek()}
-                >
-                  {view.peekLeft > 0 ? "Peek is on" : `Peek (−${view.glimpseCost})`}
-                </button>
-              </div>
+              {view.role === "guest" ? (
+                <div className="cc-spell">
+                  <strong>Stake (bird&apos;s eye)</strong>
+                  <p>Full board is visible. You cannot move, Peek, or chat — pick a side and stake.</p>
+                  <div className="cc-chat__row" style={{ marginBottom: 8 }}>
+                    <button
+                      type="button"
+                      className={`cc-mode ${stakePick === "player" ? "is-on" : ""}`}
+                      disabled={busy || !!view.winner}
+                      onClick={() => setStakePick("player")}
+                    >
+                      Gold
+                    </button>
+                    <button
+                      type="button"
+                      className={`cc-mode ${stakePick === "cpu" ? "is-on" : ""}`}
+                      disabled={busy || !!view.winner}
+                      onClick={() => setStakePick("cpu")}
+                    >
+                      Gray
+                    </button>
+                  </div>
+                  <div className="cc-chat__row" style={{ marginBottom: 8 }}>
+                    {[10, 25, 50].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        className={`cc-mode ${stakeAmt === n ? "is-on" : ""}`}
+                        disabled={busy || !!view.winner}
+                        onClick={() => setStakeAmt(n)}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="cc-btn cc-btn--spell"
+                    disabled={busy || !!view.winner || bank < stakeAmt}
+                    onClick={() => void onStake()}
+                  >
+                    Stake {stakeAmt} on {seatLabel(stakePick)}
+                  </button>
+                </div>
+              ) : (
+                <div className="cc-spell">
+                  <strong>Pay to Peek</strong>
+                  <p>
+                    {view.glimpseCost} coins → see the middle for one turn. Opponent gets a notify.
+                  </p>
+                  <button
+                    type="button"
+                    className="cc-btn cc-btn--spell"
+                    disabled={busy || !!view.winner || view.peekLeft > 0 || bank < view.glimpseCost}
+                    onClick={() => void onPeek()}
+                  >
+                    {view.peekLeft > 0 ? "Peek is on" : `Peek (−${view.glimpseCost})`}
+                  </button>
+                </div>
+              )}
               <button type="button" className="cc-btn" onClick={backLobby}>
                 Leave to lobby
               </button>
@@ -436,22 +659,30 @@ export function CiphercheckLive() {
                   : "Rival wins"}
             </p>
           )}
-          {myTurn && <p className="cc-pane__text">Your turn — tap a piece, then a glow square.</p>}
+          {phase === "play" && (
+            <p className={`cc-turn is-${turn.kind}`} role="status" aria-live="polite">
+              {turn.text}
+            </p>
+          )}
+          {view?.role === "guest" && (
+            <p className="cc-pane__text">Bird&apos;s eye: full checkers board. Watch play · stake only · no messages.</p>
+          )}
+          {phase === "play" && matchId && (
+            <p className="cc-pane__text" style={{ wordBreak: "break-all", fontSize: 11 }}>
+              Match ID: {matchId}
+            </p>
+          )}
 
-          <div className="cc-how">
-            <strong>What&apos;s new</strong>
-            <ol>
-              <li>Auto wallet on register</li>
-              <li>SQLite + worker matchmaking</li>
-              <li>vs PC = Computer house wallet</li>
-              <li>Guests watch fog only</li>
-            </ol>
-          </div>
         </aside>
 
         <section className="cc-pane cc-pane--center" aria-label="Board">
           <span className="cc-pane__label">B · BOARD</span>
           <div className={`cc-board-wrap ${view && view.peekLeft > 0 ? "is-peeking" : ""}`}>
+            {phase === "play" && (
+              <div className={`cc-turn cc-turn--board is-${turn.kind}`} role="status" aria-live="polite">
+                {turn.text}
+              </div>
+            )}
             <div className="cc-legend">
               <span>Gold = P1</span>
               <span>Gray = P2 / Computer</span>
@@ -487,7 +718,7 @@ export function CiphercheckLive() {
                     ]
                       .filter(Boolean)
                       .join(" ")}
-                    disabled={!dark || !view || !!view.winner || phase !== "play" || busy}
+                    disabled={!dark || !view || !!view.winner || phase !== "play" || busy || !myTurn}
                     onClick={() => void onCell(i)}
                     aria-label={`Square ${row + 1},${col + 1}`}
                   >
@@ -507,7 +738,7 @@ export function CiphercheckLive() {
           <div className="cc-chat">
             <div className="cc-chat__head">
               <strong>Messages</strong>
-              <span>Open</span>
+              <span>{view?.role === "guest" ? "Read-only" : "Open"}</span>
             </div>
             <ul className="cc-chat__list">
               {chat.length === 0 && <li className="cc-chat__msg is-sys">No messages yet.</li>}
@@ -523,32 +754,28 @@ export function CiphercheckLive() {
                 </li>
               ))}
             </ul>
-            <div className="cc-chat__compose">
-              <div className="cc-chat__row">
-                <input
-                  className="cc-chat__input"
-                  value={draft}
-                  disabled={phase !== "play"}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void onSend();
-                  }}
-                  placeholder="Say something…"
-                  aria-label="Message"
-                />
-                <button type="button" className="cc-btn" disabled={phase !== "play"} onClick={() => void onSend()}>
-                  Send
-                </button>
+            {view?.role === "guest" ? (
+              <p className="cc-pane__text">Watchers can&apos;t send messages — stake from the left panel.</p>
+            ) : (
+              <div className="cc-chat__compose">
+                <div className="cc-chat__row">
+                  <input
+                    className="cc-chat__input"
+                    value={draft}
+                    disabled={phase !== "play"}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void onSend();
+                    }}
+                    placeholder="Say something…"
+                    aria-label="Message"
+                  />
+                  <button type="button" className="cc-btn" disabled={phase !== "play"} onClick={() => void onSend()}>
+                    Send
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
-          <div className="cc-tips">
-            <h2>Remember</h2>
-            <ol>
-              <li>Register → wallet on device</li>
-              <li>vs Computer to practice &amp; win</li>
-              <li>Find random for online PvP</li>
-            </ol>
+            )}
           </div>
         </aside>
       </div>

@@ -1,26 +1,46 @@
 # Pooker
 
-**One-liner:** Fog-of-war checkers you play online — far pieces stay hidden until you get close, or you pay to Peek.
+**One-liner:** Fog-of-war checkers — far pieces stay hidden until you get close (or Peek).
 
-## Pitch
-Pooker is English draughts with incomplete information. You always see your army. Enemy pieces only appear when they touch yours — so scouting, bluffing, and timing a Peek matter as much as jumping. Guests can watch live without ever seeing the full board. Practice coins (later cUSDT) buy a one-turn look at the middle battle line, and the table gets told you paid.
+**Advice (Chris):** don’t complicate. Core game E2E + Zama contract + frontend intact. Cut the rest.
 
-## How it plays
-1. Register a name → wallet is minted on your device (export the key anytime).
-2. **vs Computer** (house wallet) or **Find random rival** (worker matchmaking).
-3. Move like normal checkers: tap piece → glow square; jumps are forced.
-4. Far Gray/Gold stays fogged until contact — or spend coins on **Peek**.
-5. Chat at the table; whispers stay peer-only.
-6. Win by capturing or trapping the other side.
+## Scope (locked)
 
-## Why confidentiality
-If every piece were public on the explorer, Pooker would just be checkers. Fog + paid Peek + sealed stakes are the game.
-
-## Modes
-| Mode | Who |
+| In | Out (for submit) |
 | --- | --- |
-| vs Computer | You vs house “Computer” wallet |
-| Random online | Queue → paired PvP |
-| Invite / join | P2 seat or guest watcher (fog only) |
+| Play fog draughts | Random queue as hero feature |
+| vs Computer **or** simple 2-player | Stakes / betting markets |
+| Encrypted board + `FHE.allow` vision | Whisper / chat as FHE product |
+| Optional Peek → temporary allow | Guest influence / multi games |
+| Sepolia round + Relayer decrypt | Six parallel game lanes |
 
-Internal engine/module name remains `ciphercheck` for Season 5 docs.
+**Litmus:** if the explorer showed every enemy piece, Pooker would not exist.
+
+## How FHE is used (intent → ship)
+
+1. **Seal** — each cell’s piece code is `euint8` (`FHE.fromExternal`). Nobody decrypts the far army by default.  
+2. **Vision** — after a move / contact, `FHE.allow(cell, seat)` so only that player’s Relayer can user-decrypt.  
+3. **Peek** — allow mid-board rows for one turn; notify the table (money → cUSDT later, not required for first E2E).  
+4. **Move update** — clear/set encrypted cells under ACL; capture uses `FHE.ne` occupancy when needed.
+
+Frontend (`@zama-fhe/sdk`): `encrypt` euint8 inputs → contract → `decryption.decryptValues` only on **allowed** handles → paint fog board.
+
+**Env (Ethereum Sepolia):** `NEXT_PUBLIC_POOKER_ADDRESS`, `NEXT_PUBLIC_SEPOLIA_RPC`, optional `NEXT_PUBLIC_ZAMA_RELAYER_URL` (default `https://relayer.testnet.zama.org`).
+
+## Play (product)
+
+1. Mint device name/wallet (local) or connect chain wallet for Protocol mode.  
+2. vs Computer (practice) or join a 2-player match.  
+3. Tap piece → glow square; jumps forced.  
+4. Far enemies fogged until contact / Peek.  
+5. Win = capture or trap the other side.
+
+## Repo map
+
+| Path | Role |
+| --- | --- |
+| `fhe/contracts/Pooker.sol` | Zama FHEVM board + vision + Peek |
+| `apps/web` | Live UI + Relayer client (`lib/pooker-fhe.ts`) |
+| `packages/engine` | Local rules / fog (practice + move legality) |
+
+Internal engine id remains `ciphercheck`.

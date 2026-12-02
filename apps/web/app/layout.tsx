@@ -9,7 +9,7 @@ import { SoundProvider } from "../components/SoundProvider";
 export const metadata: Metadata = {
   title: "Pooker",
   description:
-    "Pooker — fog-of-war checkers. Far pieces stay hidden until you get close, or pay to Peek. Play online or vs Computer.",
+    "Pooker — hidden checkers. Far pieces stay hidden until you get close, or pay to Peek.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -20,7 +20,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div className="testnet-strip" role="note">
             <div className="page">
               <span className="badge">Play</span>
-              <span>Pooker · coins are practice only · not real money.</span>
+              <span>Pooker · hidden pieces · practice coins · not real money.</span>
             </div>
           </div>
           <SiteHeader />
