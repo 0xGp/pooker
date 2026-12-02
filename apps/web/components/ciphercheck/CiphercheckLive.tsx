@@ -265,7 +265,7 @@ export function CiphercheckLive() {
       setPhase("play");
       setLog(
         as === "guest"
-          ? "Bird's eye on — full board visible. No moves, no Peek, no chat — stake only."
+          ? "Watch room on — both armies visible. Gallery chat is for watchers only (players can’t see it)."
           : "Joined as Gray. Fog is on — far Gold stays hidden.",
       );
       sfx.play("start");
@@ -361,12 +361,9 @@ export function CiphercheckLive() {
 
   const onSend = async () => {
     if (!matchId || !seatToken || !draft.trim()) return;
-    if (view?.role === "guest") {
-      setLog("Bird's eye cannot send messages — stake only.");
-      return;
-    }
     try {
-      await sendChat(matchId, seatToken, "table", draft.trim());
+      const channel = view?.role === "guest" ? "gallery" : "table";
+      await sendChat(matchId, seatToken, channel, draft.trim());
       setDraft("");
       const c = await listChat(matchId, seatToken);
       setChat(c.messages);
@@ -492,7 +489,7 @@ export function CiphercheckLive() {
               </li>
               <li>
                 <strong>Modes</strong> — vs Computer, Create invite / Join, Find random, or Watch (bird&apos;s eye:
-                full board, stake only, no chat).
+                full board + gallery chat for watchers).
               </li>
             </ol>
             <button type="button" className="cc-btn cc-btn--spell" onClick={() => setHowOpen(false)}>
@@ -543,7 +540,7 @@ export function CiphercheckLive() {
               </div>
               <div className="cc-spell">
                 <strong>Join / bird&apos;s eye</strong>
-                <p>Paste a match ID. Play = Gray. Watch = full board, stake only (no chat).</p>
+                <p>Paste a match ID. Play = Gray. Watch = both armies + gallery chat (players can’t see gallery).</p>
                 <input
                   className="cc-chat__input"
                   value={joinId}
@@ -578,7 +575,7 @@ export function CiphercheckLive() {
               {view.role === "guest" ? (
                 <div className="cc-spell">
                   <strong>Stake (bird&apos;s eye)</strong>
-                  <p>Full board is visible. You cannot move, Peek, or chat — pick a side and stake.</p>
+                  <p>Both armies are visible. You cannot move or Peek — chat in the gallery room; stake from here.</p>
                   <div className="cc-chat__row" style={{ marginBottom: 8 }}>
                     <button
                       type="button"
@@ -665,7 +662,7 @@ export function CiphercheckLive() {
             </p>
           )}
           {view?.role === "guest" && (
-            <p className="cc-pane__text">Bird&apos;s eye: full checkers board. Watch play · stake only · no messages.</p>
+            <p className="cc-pane__text">Bird&apos;s eye: both armies visible. Gallery chat is watchers-only.</p>
           )}
           {phase === "play" && matchId && (
             <p className="cc-pane__text" style={{ wordBreak: "break-all", fontSize: 11 }}>
@@ -737,45 +734,51 @@ export function CiphercheckLive() {
           <h2 className="cc-pane__title">Talk</h2>
           <div className="cc-chat">
             <div className="cc-chat__head">
-              <strong>Messages</strong>
-              <span>{view?.role === "guest" ? "Read-only" : "Open"}</span>
+              <strong>{view?.role === "guest" ? "Gallery room" : "Messages"}</strong>
+              <span>{view?.role === "guest" ? "Watchers only" : "Players"}</span>
             </div>
             <ul className="cc-chat__list">
-              {chat.length === 0 && <li className="cc-chat__msg is-sys">No messages yet.</li>}
+              {chat.length === 0 && (
+                <li className="cc-chat__msg is-sys">
+                  {view?.role === "guest"
+                    ? "Virtual room chat — other watchers can talk here. Players never see this."
+                    : "No messages yet."}
+                </li>
+              )}
               {chat.map((m) => (
                 <li
                   key={m.id}
-                  className={`cc-chat__msg ${m.channel === "whisper" ? "is-sealed" : ""}`}
+                  className={`cc-chat__msg ${m.channel === "whisper" ? "is-sealed" : ""} ${m.channel === "gallery" ? "is-gallery" : ""}`}
                 >
                   <span className="cc-chat__who">
-                    {m.channel === "whisper" ? `${m.fromSeat} → ${m.toSeat} (secret)` : m.fromSeat}
+                    {m.channel === "whisper"
+                      ? `${m.fromSeat} → ${m.toSeat} (secret)`
+                      : m.channel === "gallery"
+                        ? `Watcher`
+                        : m.fromSeat}
                   </span>
                   {m.body}
                 </li>
               ))}
             </ul>
-            {view?.role === "guest" ? (
-              <p className="cc-pane__text">Watchers can&apos;t send messages — stake from the left panel.</p>
-            ) : (
-              <div className="cc-chat__compose">
-                <div className="cc-chat__row">
-                  <input
-                    className="cc-chat__input"
-                    value={draft}
-                    disabled={phase !== "play"}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void onSend();
-                    }}
-                    placeholder="Say something…"
-                    aria-label="Message"
-                  />
-                  <button type="button" className="cc-btn" disabled={phase !== "play"} onClick={() => void onSend()}>
-                    Send
-                  </button>
-                </div>
+            <div className="cc-chat__compose">
+              <div className="cc-chat__row">
+                <input
+                  className="cc-chat__input"
+                  value={draft}
+                  disabled={phase !== "play"}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void onSend();
+                  }}
+                  placeholder={view?.role === "guest" ? "Gallery chat (players can’t see)…" : "Say something…"}
+                  aria-label="Message"
+                />
+                <button type="button" className="cc-btn" disabled={phase !== "play"} onClick={() => void onSend()}>
+                  Send
+                </button>
               </div>
-            )}
+            </div>
           </div>
         </aside>
       </div>

@@ -27,8 +27,9 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
   const raw = body.value;
   if (typeof raw !== "object" || raw === null) return jsonError("Body must be an object.", 400);
   const o = raw as Record<string, unknown>;
-  const channel = o.channel === "whisper" ? "whisper" : o.channel === "table" ? "table" : null;
-  if (!channel) return jsonError("channel must be table or whisper.", 400);
+  const channel =
+    o.channel === "whisper" ? "whisper" : o.channel === "gallery" ? "gallery" : o.channel === "table" ? "table" : null;
+  if (!channel) return jsonError("channel must be table, whisper, or gallery.", 400);
   if (typeof o.body !== "string") return jsonError("body required.", 400);
   const toSeat = o.toSeat === "p1" || o.toSeat === "p2" ? o.toSeat : undefined;
   const result = postChat({

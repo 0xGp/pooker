@@ -787,6 +787,69 @@
 }
 
 /* —— How to play modal —— */
+.cc-toasts {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 60;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.cc-toast {
+  pointer-events: auto;
+  padding: 12px 14px;
+  border: 2px solid #1a2430;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  box-shadow: 0 10px 24px rgba(18, 33, 45, 0.22);
+  animation: cc-toast-in 280ms ease;
+}
+
+.cc-toast.is-err {
+  border-color: #a33;
+  background: #ffecec;
+  color: #6a1818;
+}
+
+.cc-toast.is-warn {
+  border-color: #8a6a12;
+  background: #fff6d6;
+  color: #5c4a0a;
+}
+
+.cc-toast.is-ok {
+  border-color: #1a7a3c;
+  background: #e4f8ea;
+  color: #145c2e;
+}
+
+.cc-toast.is-info {
+  border-color: var(--cc-blue-dark);
+  background: #e8f1fc;
+  color: var(--cc-ink);
+}
+
+@keyframes cc-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cc-chat__msg.is-gallery {
+  border-left: 3px solid #f39a1e;
+  background: #fff8e8;
+}
+
 .cc-modal {
   position: fixed;
   inset: 0;

@@ -509,7 +509,7 @@ export function queueStake(input: {
 export function postChat(input: {
   matchId: string;
   seatToken: string;
-  channel: "table" | "whisper";
+  channel: "table" | "whisper" | "gallery";
   body: string;
   toSeat?: "p1" | "p2";
 }):
@@ -523,8 +523,13 @@ export function postChat(input: {
   const body = input.body.trim().slice(0, 280);
   if (!body) return { ok: false, error: "Empty message.", status: 400 };
 
-  if (seat.role === "guest") {
-    return { ok: false, error: "Bird's eye can stake only — no messages.", status: 403 };
+  // Gallery = guest virtual-room chat. Players never post or read it.
+  if (input.channel === "gallery") {
+    if (seat.role !== "guest") {
+      return { ok: false, error: "Only watchers use the gallery room.", status: 403 };
+    }
+  } else if (seat.role === "guest") {
+    return { ok: false, error: "Watchers chat in the gallery room only.", status: 403 };
   }
 
   if (input.channel === "whisper") {
@@ -561,7 +566,7 @@ export function listChat(
       ok: true;
       messages: Array<{
         id: number;
-        channel: "table" | "whisper";
+        channel: "table" | "whisper" | "gallery";
         fromSeat: string;
         toSeat: string | null;
         body: string;
@@ -579,7 +584,7 @@ export function listChat(
     )
     .all(matchId, afterId) as Array<{
     id: number;
-    channel: "table" | "whisper";
+    channel: "table" | "whisper" | "gallery";
     from_seat: string;
     to_seat: string | null;
     body: string;
@@ -588,8 +593,14 @@ export function listChat(
 
   const messages = rows
     .filter((m) => {
+      // Gallery: guests only — players never see the virtual room
+      if (m.channel === "gallery") return seat.role === "guest";
+      if (seat.role === "guest") {
+        // Guests see table talk (public match) but not whispers
+        return m.channel === "table";
+      }
       if (m.channel === "table") return true;
-      // whisper: only sender, recipient — guests never see sealed body
+      // whisper: only sender, recipient
       return m.from_seat === seat.role || m.to_seat === seat.role;
     })
     .map((m) => ({

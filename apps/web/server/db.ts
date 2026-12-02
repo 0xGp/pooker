@@ -134,7 +134,7 @@ function ensureCiphercheckTables(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS cc_chat (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       match_id TEXT NOT NULL REFERENCES cc_matches (id) ON DELETE CASCADE,
-      channel TEXT NOT NULL CHECK (channel IN ('table', 'whisper')),
+      channel TEXT NOT NULL CHECK (channel IN ('table', 'whisper', 'gallery')),
       from_seat TEXT NOT NULL,
       to_seat TEXT,
       body TEXT NOT NULL,
@@ -170,6 +170,32 @@ function ensureCiphercheckTables(db: DatabaseSync): void {
 
   ensureSeatDeviceColumn(db);
   ensureMatchSeatSeed(db);
+  ensureGalleryChatChannel(db);
+}
+
+/** Allow guest-only gallery chat (players never see this channel). */
+function ensureGalleryChatChannel(db: DatabaseSync): void {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='cc_chat'").get() as
+    | { sql?: string }
+    | undefined;
+  const sql = row?.sql ?? "";
+  if (!sql || sql.includes("'gallery'")) return;
+  db.exec(`
+    CREATE TABLE cc_chat_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id TEXT NOT NULL REFERENCES cc_matches (id) ON DELETE CASCADE,
+      channel TEXT NOT NULL CHECK (channel IN ('table', 'whisper', 'gallery')),
+      from_seat TEXT NOT NULL,
+      to_seat TEXT,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    INSERT INTO cc_chat_new (id, match_id, channel, from_seat, to_seat, body, created_at)
+      SELECT id, match_id, channel, from_seat, to_seat, body, created_at FROM cc_chat;
+    DROP TABLE cc_chat;
+    ALTER TABLE cc_chat_new RENAME TO cc_chat;
+    CREATE INDEX IF NOT EXISTS cc_chat_match ON cc_chat (match_id, id);
+  `);
 }
 
 function ensureSeatDeviceColumn(db: DatabaseSync): void {

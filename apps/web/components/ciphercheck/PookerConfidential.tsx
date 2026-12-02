@@ -26,7 +26,11 @@ import {
   warmPookerFhe,
 } from "../../lib/pooker-fhe";
 import { registerDevice, loadDevice } from "../../lib/cc-api";
+import { humanError } from "../../lib/human-error";
 import { useSound } from "../SoundProvider";
+
+type ToastKind = "info" | "ok" | "warn" | "err";
+type Toast = { id: number; kind: ToastKind; text: string };
 
 type Phase = "lobby" | "waiting" | "sealing" | "play";
 type PlayKind = "practice" | "solo" | "open" | "friend";
@@ -94,7 +98,26 @@ export function PookerConfidential() {
   const [howOpen, setHowOpen] = useState(true);
   const [howStep, setHowStep] = useState(0);
   const [modesOpen, setModesOpen] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
   const [phase, setPhase] = useState<Phase>("lobby");
+
+  const pushToast = useCallback((text: string, kind: ToastKind = "info") => {
+    const id = ++toastId.current;
+    setToasts((t) => [...t.slice(-3), { id, kind, text }]);
+    window.setTimeout(() => {
+      setToasts((t) => t.filter((x) => x.id !== id));
+    }, 5200);
+  }, []);
+
+  const fail = useCallback(
+    (err: unknown, fallback: string) => {
+      const text = humanError(err, fallback);
+      setLog(text);
+      pushToast(text, "err");
+    },
+    [pushToast],
+  );
   const [playKind, setPlayKind] = useState<PlayKind>("practice");
   const [account, setAccount] = useState<Address | null>(null);
   const [walletKind, setWalletKind] = useState<WalletKind>("none");
@@ -293,7 +316,7 @@ export function PookerConfidential() {
       void warmPookerFhe();
       sfx.play("start");
     } catch (e) {
-      setLog(e instanceof Error ? e.message : "Connect failed");
+      fail(e, "Connect failed");
     } finally {
       setBusy(false);
     }
@@ -318,21 +341,17 @@ export function PookerConfidential() {
           ensurePookerGasSponsored(addr),
           warmPookerFhe().catch(() => undefined),
         ]);
-        setLog(
-          funded
-            ? `System wallet ${shortAddr(addr)} ready with gas · ${balance} ETH. Choose a table.`
-            : `System wallet ${shortAddr(addr)} ready · ${balance ?? "balance ok"}. Choose a table.`,
-        );
+        const msg = funded
+          ? `System wallet ${shortAddr(addr)} ready with gas · ${balance} ETH. Choose a table.`
+          : `System wallet ${shortAddr(addr)} ready · ${balance ?? "balance ok"}. Choose a table.`;
+        setLog(msg);
+        pushToast(msg, "ok");
       } catch (gasErr) {
-        setLog(
-          `System wallet ${shortAddr(addr)} created, but gas sponsor failed: ${
-            gasErr instanceof Error ? gasErr.message : "set POOKER_DEPLOYER_PRIVATE_KEY"
-          }`,
-        );
+        fail(gasErr, "Wallet ready, but gas top-up failed.");
       }
       sfx.play("start");
     } catch (e) {
-      setLog(e instanceof Error ? e.message : "Could not create wallet");
+      fail(e, "Could not create wallet");
     } finally {
       setBusy(false);
     }
@@ -402,7 +421,8 @@ export function PookerConfidential() {
     } catch (e) {
       setPhase("lobby");
       setModesOpen(true);
-      setLog(e instanceof Error ? e.message : "Could not lock the board");
+      fail(e, "Could not lock the board");
+      pushToast("Board stay unlocked — try again when ready.", "warn");
     } finally {
       setBusy(false);
       setSealProgress("");
@@ -451,7 +471,7 @@ export function PookerConfidential() {
       }
     } catch (e) {
       setPhase("lobby");
-      setLog(e instanceof Error ? e.message : "Could not open table");
+      fail(e, "Could not open table");
     } finally {
       setBusy(false);
       setSealProgress("");
@@ -499,7 +519,7 @@ export function PookerConfidential() {
       }
     } catch (e) {
       setPhase("lobby");
-      setLog(e instanceof Error ? e.message : "Could not create friend match");
+      fail(e, "Could not create friend match");
     } finally {
       setBusy(false);
       setSealProgress("");
@@ -566,7 +586,7 @@ export function PookerConfidential() {
       }
     } catch (e) {
       setPhase("lobby");
-      setLog(e instanceof Error ? e.message : "Join failed");
+      fail(e, "Join failed");
     } finally {
       setBusy(false);
       setSealProgress("");
@@ -647,7 +667,7 @@ export function PookerConfidential() {
         setLog(match.state.winner ? turnText : "Your turn.");
       }
     } catch (e) {
-      setLog(e instanceof Error ? e.message : "Move failed");
+      fail(e, "Move failed");
     } finally {
       setBusy(false);
     }
@@ -680,10 +700,12 @@ export function PookerConfidential() {
           return next;
         });
       }
-      setLog(notify || "Peek on — yellow glow on their last move.");
+      const msg = notify || "Peek on — yellow glow on their last move.";
+      setLog(msg);
+      pushToast(msg, "ok");
       sfx.play("clear");
     } catch (e) {
-      setLog(e instanceof Error ? e.message : "Peek failed");
+      fail(e, "Peek failed");
     } finally {
       setBusy(false);
     }
@@ -714,6 +736,13 @@ export function PookerConfidential() {
 
   return (
     <div className="cc cc--confidential">
+      <div className="cc-toasts" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`cc-toast is-${t.kind}`} role="status">
+            {t.text}
+          </div>
+        ))}
+      </div>
       <header className="cc-header">
         <div className="cc-header__brand">
           Pooker

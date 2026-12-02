@@ -68,24 +68,25 @@ describe("Ciphercheck multiplayer backend", () => {
     expect(view.cells.length).toBe(64);
     expect(view.legalMoves.length).toBeGreaterThan(0);
 
-    const move = view.legalMoves[0]!;
+    const quiet = view.legalMoves.find((m) => m.capture === null) ?? view.legalMoves[0]!;
     const after = applySeatMove({
       matchId: created.matchId,
       seatToken: created.seatToken,
-      from: move.from,
-      to: move.to,
-      capture: move.capture,
+      from: quiet.from,
+      to: quiet.to,
+      capture: quiet.capture,
     });
     expect(after.ok).toBe(true);
     if (!after.ok || !after.view.ok) return;
-    // CPU should have replied — moveN >= 2 or still player's multi-jump
+    // CPU should have replied — Peek needs their last move trail
     expect(after.view.moveN).toBeGreaterThanOrEqual(1);
 
     const peek = castPeek({ matchId: created.matchId, seatToken: created.seatToken });
     expect(peek.ok).toBe(true);
+    if (!peek.ok) return;
   });
 
-  it("runs PvP with bird's-eye guest (full board), no guest chat, whisper privacy, stake", () => {
+  it("runs PvP with bird's-eye guest (full board), gallery chat, whisper privacy, stake", () => {
     const p1 = register("Amber");
     const p2 = register("Slate");
     const guest = register("Watcher");
@@ -125,13 +126,21 @@ describe("Ciphercheck multiplayer backend", () => {
     expect(gView.cells.filter((c) => c === 3 || c === 4).length).toBe(12);
     expect(gView.legalMoves).toEqual([]);
 
-    const guestMsg = postChat({
+    const guestTable = postChat({
       matchId: created.matchId,
       seatToken: watch.seatToken,
       channel: "table",
       body: "hello from stands",
     });
-    expect(guestMsg.ok).toBe(false);
+    expect(guestTable.ok).toBe(false);
+
+    const gallery = postChat({
+      matchId: created.matchId,
+      seatToken: watch.seatToken,
+      channel: "gallery",
+      body: "nice jump from the stands",
+    });
+    expect(gallery.ok).toBe(true);
 
     const table = postChat({
       matchId: created.matchId,
@@ -154,6 +163,7 @@ describe("Ciphercheck multiplayer backend", () => {
     expect(guestChat.ok).toBe(true);
     if (guestChat.ok) {
       expect(guestChat.messages.some((m) => m.body === "gg gl")).toBe(true);
+      expect(guestChat.messages.some((m) => m.body.includes("nice jump"))).toBe(true);
       expect(guestChat.messages.some((m) => m.body.includes("bluff"))).toBe(false);
     }
 
@@ -161,6 +171,8 @@ describe("Ciphercheck multiplayer backend", () => {
     expect(p2Chat.ok).toBe(true);
     if (p2Chat.ok) {
       expect(p2Chat.messages.some((m) => m.body.includes("bluff"))).toBe(true);
+      // Players never see gallery / virtual-room chat
+      expect(p2Chat.messages.some((m) => m.body.includes("nice jump"))).toBe(false);
     }
 
     const stake = queueStake({

@@ -35,7 +35,7 @@ export type MatchView = {
 
 export type ChatMessage = {
   id: number;
-  channel: "table" | "whisper";
+  channel: "table" | "whisper" | "gallery";
   fromSeat: string;
   toSeat: string | null;
   body: string;
@@ -205,7 +205,7 @@ export async function listChat(matchId: string, seatToken: string, after = 0): P
 export async function sendChat(
   matchId: string,
   seatToken: string,
-  channel: "table" | "whisper",
+  channel: "table" | "whisper" | "gallery",
   body: string,
   toSeat?: "p1" | "p2",
 ): Promise<{ messageId: number }> {
