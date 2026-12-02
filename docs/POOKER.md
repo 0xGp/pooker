@@ -27,6 +27,8 @@ Frontend (`@zama-fhe/sdk`): `encrypt` euint8 inputs → contract → `decryption
 
 **Env (Ethereum Sepolia):** `NEXT_PUBLIC_POOKER_ADDRESS`, `NEXT_PUBLIC_SEPOLIA_RPC`, optional `NEXT_PUBLIC_ZAMA_RELAYER_URL` (default `https://relayer.testnet.zama.org`).
 
+**System wallet gas:** put `POOKER_DEPLOYER_PRIVATE_KEY` in `apps/web/.env.local` (server-only). When the app creates a player wallet, `POST /api/pooker/gas` tops it up from that key so the user never sees a faucet. Keep Sepolia ETH on the deployer.
+
 ## Play (product)
 
 1. Mint device name/wallet (local) or connect chain wallet for Protocol mode.  

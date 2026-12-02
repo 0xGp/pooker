@@ -11,6 +11,7 @@ import {
   createOnchainMatch,
   createSoloOnchainMatch,
   decryptAllowedCells,
+  ensurePookerGasSponsored,
   joinOnchainMatch,
   markBoardSealed,
   openVisionBatch,
@@ -145,10 +146,21 @@ export function PookerConfidential() {
       return null;
     }
     if (!account) {
-      setLog("Connect a Sepolia wallet first.");
+      setLog("Connect a wallet or let the system create one first.");
       return null;
     }
     return account;
+  };
+
+  /** Silent Sepolia top-up from server deployer key (system wallets). */
+  const prepGas = async (wallet: Address, kind: WalletKind) => {
+    if (kind !== "system") return;
+    setSealProgress("Preparing wallet…");
+    setLog("Preparing your wallet for on-chain play…");
+    const { funded, balance } = await ensurePookerGasSponsored(wallet);
+    if (funded) {
+      setLog(`Wallet ready · balance ${balance ?? "ok"} ETH. Starting encrypted match…`);
+    }
   };
 
   const finishEncryptedEnter = async (
@@ -224,31 +236,37 @@ export function PookerConfidential() {
     }
   };
 
-  /** App creates + stores a wallet in this browser (no MetaMask). */
+  /** App creates + stores a wallet in this browser (no MetaMask), then silent gas top-up. */
   const onSystemWallet = async () => {
     setBusy(true);
     try {
-      const device = await registerDevice(`Pooker${Math.floor(Math.random() * 900 + 100)}`);
-      const addr = await useSystemPookerWallet(device.privateKey as `0x${string}`);
+      let addr: Address;
+      try {
+        const device = await registerDevice(`Pooker${Math.floor(Math.random() * 900 + 100)}`);
+        addr = await useSystemPookerWallet(device.privateKey as `0x${string}`);
+      } catch {
+        addr = await useSystemPookerWallet();
+      }
       setAccount(addr);
       setWalletKind("system");
-      setLog(
-        `System wallet ${shortAddr(addr)} ready. We handle the key in this browser — fund Sepolia ETH to play on-chain.`,
-      );
+      setLog(`System wallet ${shortAddr(addr)} ready. Preparing gas…`);
+      try {
+        const { funded, balance } = await ensurePookerGasSponsored(addr);
+        setLog(
+          funded
+            ? `System wallet ${shortAddr(addr)} ready with gas · ${balance} ETH. Choose a table.`
+            : `System wallet ${shortAddr(addr)} ready · ${balance ?? "balance ok"}. Choose a table.`,
+        );
+      } catch (gasErr) {
+        setLog(
+          `System wallet ${shortAddr(addr)} created, but gas sponsor failed: ${
+            gasErr instanceof Error ? gasErr.message : "set POOKER_DEPLOYER_PRIVATE_KEY"
+          }`,
+        );
+      }
       sfx.play("start");
     } catch (e) {
-      // API optional — still create a local key if register fails
-      try {
-        const addr = await useSystemPookerWallet();
-        setAccount(addr);
-        setWalletKind("system");
-        setLog(
-          `System wallet ${shortAddr(addr)} ready. We handle the key in this browser — fund Sepolia ETH to play on-chain.`,
-        );
-        sfx.play("start");
-      } catch (inner) {
-        setLog(inner instanceof Error ? inner.message : e instanceof Error ? e.message : "Could not create wallet");
-      }
+      setLog(e instanceof Error ? e.message : "Could not create wallet");
     } finally {
       setBusy(false);
     }
@@ -282,8 +300,10 @@ export function PookerConfidential() {
     setBoardPrivate(false);
     setSealProgress("Creating encrypted match…");
     try {
+      await prepGas(wallet, walletKind);
       const m = ciphercheck.CiphercheckMatch.start();
       setMatch(m);
+      setSealProgress("Creating encrypted match…");
       const matchId = await createSoloOnchainMatch(wallet);
       setChainMatchId(matchId);
       await sealHostBoard(wallet, matchId, m);
@@ -312,6 +332,7 @@ export function PookerConfidential() {
     setBoardPrivate(false);
     try {
       setPhase("sealing");
+      await prepGas(wallet, walletKind);
       setSealProgress("Opening on-chain table…");
       const m = ciphercheck.CiphercheckMatch.start();
       setMatch(m);
@@ -359,6 +380,7 @@ export function PookerConfidential() {
     setBoardPrivate(false);
     try {
       setPhase("sealing");
+      await prepGas(wallet, walletKind);
       setSealProgress("Creating friend match…");
       const m = ciphercheck.CiphercheckMatch.start();
       setMatch(m);
@@ -411,6 +433,7 @@ export function PookerConfidential() {
     setBoardPrivate(false);
     try {
       setPhase("sealing");
+      await prepGas(wallet, walletKind);
       setSealProgress(`Joining match #${matchId}…`);
       await joinOnchainMatch(wallet, matchId);
       setChainMatchId(matchId);

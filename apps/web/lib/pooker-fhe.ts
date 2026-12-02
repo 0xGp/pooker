@@ -79,6 +79,21 @@ export function hasManagedPookerWallet(): boolean {
   return Boolean(managedPrivateKey || readStoredManagedKey());
 }
 
+/**
+ * Ask the server to top up this address from POOKER_DEPLOYER_PRIVATE_KEY
+ * when balance is low. Sponsor key never reaches the browser.
+ */
+export async function ensurePookerGasSponsored(address: Address): Promise<{ funded: boolean; balance?: string }> {
+  const res = await fetch("/api/pooker/gas", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ address }),
+  });
+  const data = (await res.json()) as { error?: string; funded?: boolean; balance?: string };
+  if (!res.ok) throw new Error(data.error || `Gas sponsor failed (${res.status})`);
+  return { funded: Boolean(data.funded), balance: data.balance };
+}
+
 export function pookerConfigured(): boolean {
   return typeof POOKER_ADDRESS === "string" && /^0x[a-fA-F0-9]{40}$/.test(POOKER_ADDRESS);
 }
