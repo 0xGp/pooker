@@ -25,7 +25,17 @@ import {
   visionCellIndexes,
   warmPookerFhe,
 } from "../../lib/pooker-fhe";
-import { registerDevice, loadDevice } from "../../lib/cc-api";
+import {
+  registerDevice,
+  loadDevice,
+  watchRandomLive,
+  getView,
+  listChat,
+  sendChat,
+  type DeviceSession,
+  type MatchView,
+  type ChatMessage,
+} from "../../lib/cc-api";
 import { humanError } from "../../lib/human-error";
 import { useSound } from "../SoundProvider";
 
@@ -33,7 +43,7 @@ type ToastKind = "info" | "ok" | "warn" | "err";
 type Toast = { id: number; kind: ToastKind; text: string };
 
 type Phase = "lobby" | "waiting" | "sealing" | "play";
-type PlayKind = "practice" | "solo" | "open" | "friend";
+type PlayKind = "practice" | "solo" | "open" | "friend" | "watch";
 type WalletKind = "none" | "injected" | "system";
 
 const HOW_STEPS = [
@@ -139,6 +149,12 @@ export function PookerConfidential() {
   const [joinInput, setJoinInput] = useState("");
   const [waitHint, setWaitHint] = useState("");
   const [sealPct, setSealPct] = useState(0);
+  const [device, setDevice] = useState<DeviceSession | null>(() => loadDevice());
+  const [watchMatchId, setWatchMatchId] = useState<string | null>(null);
+  const [watchSeat, setWatchSeat] = useState<string | null>(null);
+  const [watchView, setWatchView] = useState<MatchView | null>(null);
+  const [galleryDraft, setGalleryDraft] = useState("");
+  const [galleryChat, setGalleryChat] = useState<ChatMessage[]>([]);
 
   const state = useMemo(() => {
     void tick;
@@ -150,7 +166,8 @@ export function PookerConfidential() {
     return match.visibleFor("player");
   }, [match, tick]);
 
-  const board = painted ?? Array.from(fog);
+  const watching = playKind === "watch";
+  const board = watching && watchView ? watchView.cells : painted ?? Array.from(fog);
 
   const moves = useMemo(() => {
     void tick;
@@ -165,7 +182,7 @@ export function PookerConfidential() {
   const youCount = board.filter((c) => c === 1 || c === 2).length;
   const seenEnemy = board.filter((c) => c === 3 || c === 4).length;
   const vsCpu = playKind === "practice" || playKind === "solo";
-  const myTurn = state.turn === "player" && !state.winner;
+  const myTurn = !watching && state.turn === "player" && !state.winner;
   const turnText = state.winner
     ? state.winner === "player"
       ? "You win — every Gray piece is gone"
@@ -174,11 +191,15 @@ export function PookerConfidential() {
         : vsCpu
           ? "Computer wins"
           : "Opponent wins"
-    : myTurn
-      ? "Your turn — tap a Gold piece, then a glow"
-      : vsCpu
-        ? "Computer’s turn"
-        : "Waiting — opponent’s turn";
+    : watching
+      ? watchView?.winner
+        ? "Match over — bird’s-eye watch"
+        : `Bird’s-eye watch · ${watchView?.turn === "player" ? "Gold" : "Gray"} to play`
+      : myTurn
+        ? "Your turn — tap a Gold piece, then a glow"
+        : vsCpu
+          ? "Computer’s turn"
+          : "Waiting — opponent’s turn";
 
   const refreshPaint = useCallback(
     async (m: ciphercheck.CiphercheckMatch, chainId: bigint | null, useFhe: boolean) => {
@@ -328,8 +349,9 @@ export function PookerConfidential() {
     try {
       let addr: Address;
       try {
-        const device = await registerDevice(`Pooker${Math.floor(Math.random() * 900 + 100)}`);
-        addr = await useSystemPookerWallet(device.privateKey as `0x${string}`);
+        const d = await registerDevice(`Pooker${Math.floor(Math.random() * 900 + 100)}`);
+        setDevice(d);
+        addr = await useSystemPookerWallet(d.privateKey as `0x${string}`);
       } catch {
         addr = await useSystemPookerWallet();
       }
@@ -367,12 +389,72 @@ export function PookerConfidential() {
     setFheLive(false);
     setBoardPrivate(false);
     setPlayKind("practice");
+    setWatchMatchId(null);
+    setWatchSeat(null);
+    setWatchView(null);
     setPainted(Array.from(m.visibleFor("player")));
     setBank(100);
     setPhase("play");
     setLog("Practice game. Far Gray pieces stay hidden until you get close — or Peek.");
     sfx.play("start");
   };
+
+  /** Bird’s-eye guest: join a random live SQLite match, see both armies, gallery chat. */
+  const startWatchRandom = async () => {
+    setBusy(true);
+    setModesOpen(false);
+    try {
+      let d = device ?? loadDevice();
+      if (!d) {
+        d = await registerDevice(`Watch${Math.floor(Math.random() * 900 + 100)}`);
+        setDevice(d);
+      }
+      const w = await watchRandomLive(d);
+      setWatchMatchId(w.matchId);
+      setWatchSeat(w.seatToken);
+      setPlayKind("watch");
+      setFheLive(false);
+      setBoardPrivate(false);
+      setChainMatchId(null);
+      setSelected(null);
+      const view = await getView(w.matchId, w.seatToken);
+      setWatchView(view);
+      setPainted(view.cells);
+      const chat = await listChat(w.matchId, w.seatToken);
+      setGalleryChat(chat.messages);
+      setPhase("play");
+      setLog(`Bird’s-eye watch · match ${w.matchId.slice(0, 8)}… Both armies visible. Gallery chat is watchers-only.`);
+      pushToast("Joined as guest — bird’s-eye watch on a live table.", "ok");
+      sfx.play("start");
+    } catch (e) {
+      fail(e, "No live match to watch right now");
+      setModesOpen(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!watching || !watchMatchId || !watchSeat) return;
+    let dead = false;
+    const tickWatch = async () => {
+      try {
+        const view = await getView(watchMatchId, watchSeat);
+        if (dead) return;
+        setWatchView(view);
+        setPainted(view.cells);
+        const chat = await listChat(watchMatchId, watchSeat);
+        if (!dead) setGalleryChat(chat.messages);
+      } catch {
+        // keep last view
+      }
+    };
+    const id = window.setInterval(() => void tickWatch(), 2200);
+    return () => {
+      dead = true;
+      window.clearInterval(id);
+    };
+  }, [watching, watchMatchId, watchSeat]);
 
   /** Encrypted vs Computer — lock first, then reveal play UI already private. */
   const startSoloEncrypted = async () => {
@@ -721,8 +803,24 @@ export function PookerConfidential() {
     setPainted(null);
     setWaitHint("");
     setSealProgress("");
+    setWatchMatchId(null);
+    setWatchSeat(null);
+    setWatchView(null);
+    setGalleryChat([]);
     setModesOpen(true);
     setLog(account ? `Wallet ${shortAddr(account)}. Pick encrypted play or practice.` : "Connect wallet to play on-chain.");
+  };
+
+  const sendGallery = async () => {
+    if (!watchMatchId || !watchSeat || !galleryDraft.trim()) return;
+    try {
+      await sendChat(watchMatchId, watchSeat, "gallery", galleryDraft.trim());
+      setGalleryDraft("");
+      const chat = await listChat(watchMatchId, watchSeat);
+      setGalleryChat(chat.messages);
+    } catch (e) {
+      fail(e, "Gallery chat failed");
+    }
   };
 
   const modeLabel =
@@ -732,7 +830,9 @@ export function PookerConfidential() {
         ? "Open table · encrypted"
         : playKind === "friend"
           ? "Friend · encrypted"
-          : "Practice";
+          : playKind === "watch"
+            ? "Bird’s-eye watch"
+            : "Practice";
 
   return (
     <div className="cc cc--confidential">
@@ -923,15 +1023,27 @@ export function PookerConfidential() {
         <div className="cc-modal cc-modal--rise" role="dialog" aria-modal="true" aria-labelledby="cc-modes-title">
           <div className="cc-modal__cabinet" onClick={(e) => e.stopPropagation()}>
             <div className="cc-modal__cabinet-bar" aria-hidden="true" />
-            <p className="cc-modal__eyebrow">Bird’s-eye · pick a table</p>
+            <p className="cc-modal__eyebrow">Pick a table</p>
             <h2 id="cc-modes-title" className="cc-modal__title">
               How do you want to play?
             </h2>
             <p className="cc-modal__lead">
-              Encrypted tables lock every piece before the board opens. Practice stays on your device.
+              Encrypted tables lock every piece before the board opens. Or join as a guest and bird’s-eye a live match.
             </p>
 
             <div className="cc-lock-grid cc-lock-grid--bird" role="group" aria-label="Play modes">
+              <button
+                type="button"
+                className="cc-lock-card cc-lock-card--watch"
+                disabled={busy}
+                onClick={() => void startWatchRandom()}
+              >
+                <span className="cc-lock-card__tag">Bird’s-eye</span>
+                <strong>
+                  <span aria-hidden="true">🐦 </span>Join as guest
+                </strong>
+                <span>Watch a random live match — see both armies. Gallery chat is watchers-only.</span>
+              </button>
               <button
                 type="button"
                 className="cc-lock-card"
@@ -1060,6 +1172,15 @@ export function PookerConfidential() {
 
           {phase === "play" && (
             <>
+              {watching && (
+                <div className="cc-ready cc-ready--watch" role="status">
+                  <strong>🐦 Bird’s-eye · guest watch</strong>
+                  <p>
+                    Live match {watchMatchId ? `${watchMatchId.slice(0, 8)}…` : ""}. You see both armies. No moves /
+                    Peek — chat in the gallery (players never see it).
+                  </p>
+                </div>
+              )}
               {boardPrivate && fheLive && (
                 <div className="cc-ready cc-ready--ok" role="status">
                   <strong>Board encrypted · private · ready</strong>
@@ -1068,38 +1189,73 @@ export function PookerConfidential() {
                   </p>
                 </div>
               )}
-              <div className={`cc-turn is-${myTurn ? "you" : state.winner ? "over" : "wait"}`} role="status">
+              <div
+                className={`cc-turn is-${watching ? "watch" : myTurn ? "you" : state.winner ? "over" : "wait"}`}
+                role="status"
+              >
                 {turnText}
               </div>
-              <div className="cc-spell">
-                <strong>Peek last move</strong>
-                <p>
-                  {fheLive
-                    ? "Pay 0.0005 Sepolia ETH to yellow-glow + decrypt their last move trail (from / to / capture)."
-                    : `Spend ${state.glimpseCost} coins to yellow-glow their last move trail for one turn.`}{" "}
-                  They get notified.
-                </p>
-                <button
-                  type="button"
-                  className="cc-btn cc-btn--spell"
-                  disabled={
-                    busy ||
-                    !!state.winner ||
-                    state.peekLeft.player > 0 ||
-                    (!fheLive && bank < state.glimpseCost) ||
-                    !state.lastMove.cpu
-                  }
-                  onClick={() => void onPeek()}
-                >
-                  {state.peekLeft.player > 0
-                    ? "Peek is on"
-                    : !state.lastMove.cpu
-                      ? "Peek (wait for their move)"
-                      : fheLive
-                        ? "Peek (−0.0005 ETH)"
-                        : `Peek (−${state.glimpseCost})`}
-                </button>
-              </div>
+              {!watching && (
+                <div className="cc-spell">
+                  <strong>Peek last move</strong>
+                  <p>
+                    {fheLive
+                      ? "Pay 0.0005 Sepolia ETH to yellow-glow + decrypt their last move trail (from / to / capture)."
+                      : `Spend ${state.glimpseCost} coins to yellow-glow their last move trail for one turn.`}{" "}
+                    They get notified.
+                  </p>
+                  <button
+                    type="button"
+                    className="cc-btn cc-btn--spell"
+                    disabled={
+                      busy ||
+                      !!state.winner ||
+                      state.peekLeft.player > 0 ||
+                      (!fheLive && bank < state.glimpseCost) ||
+                      !state.lastMove.cpu
+                    }
+                    onClick={() => void onPeek()}
+                  >
+                    {state.peekLeft.player > 0
+                      ? "Peek is on"
+                      : !state.lastMove.cpu
+                        ? "Peek (wait for their move)"
+                        : fheLive
+                          ? "Peek (−0.0005 ETH)"
+                          : `Peek (−${state.glimpseCost})`}
+                  </button>
+                </div>
+              )}
+              {watching && (
+                <div className="cc-spell">
+                  <strong>Gallery room</strong>
+                  <p>Watchers only — players never see this chat.</p>
+                  <ul className="cc-chat__list cc-chat__list--compact">
+                    {galleryChat.length === 0 && <li className="cc-chat__msg is-sys">Say hi from the stands…</li>}
+                    {galleryChat.slice(-8).map((m) => (
+                      <li key={m.id} className="cc-chat__msg is-gallery">
+                        <span className="cc-chat__who">Watcher</span>
+                        {m.body}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="cc-join-row">
+                    <input
+                      className="cc-join-input"
+                      value={galleryDraft}
+                      onChange={(e) => setGalleryDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void sendGallery();
+                      }}
+                      placeholder="Gallery chat…"
+                      aria-label="Gallery chat"
+                    />
+                    <button type="button" className="cc-btn cc-btn--spell" onClick={() => void sendGallery()}>
+                      Send
+                    </button>
+                  </div>
+                </div>
+              )}
               <button type="button" className="cc-btn" onClick={backLobby}>
                 Leave to lobby
               </button>
@@ -1123,9 +1279,9 @@ export function PookerConfidential() {
                 {turnText}
               </div>
               <div className="cc-legend">
-                <span>Gold = you</span>
-                <span>Gray = enemy (only when visible)</span>
-                <span>Empty dark = empty or hidden</span>
+                <span>{watching ? "Gold = P1" : "Gold = you"}</span>
+                <span>{watching ? "Gray = P2 (full bird’s-eye)" : "Gray = enemy (only when visible)"}</span>
+                <span>{watching ? "🐦 Guest watch" : "Empty dark = empty or hidden"}</span>
                 {boardPrivate && <span className="cc-legend__glow">Private · encrypted</span>}
               </div>
               <div

@@ -272,6 +272,26 @@
   color: #5a6a7c;
 }
 
+.cc-lock-card--watch {
+  border-color: #c98912;
+  background: linear-gradient(165deg, #fff9ec 0%, #f5e6c8 100%);
+  grid-column: 1 / -1;
+}
+
+.cc-lock-card--watch .cc-lock-card__tag {
+  color: #a84c00;
+}
+
+.cc-ready--watch {
+  border-color: #c98912;
+  background: linear-gradient(165deg, #fff8e0, #f5e6c8);
+}
+
+.cc-chat__list--compact {
+  max-height: 140px;
+  margin-bottom: 8px;
+}
+
 .cc-lock-card strong {
   font-family: var(--cc-font);
   font-size: 15px;

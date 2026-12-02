@@ -92,7 +92,7 @@ export async function ensurePookerGasSponsored(address: Address): Promise<{ fund
   });
   const data = (await res.json()) as { error?: string; funded?: boolean; balance?: string };
   if (!res.ok) throw new Error(data.error || `Gas sponsor failed (${res.status})`);
-  return { funded: Boolean(data.funded), balance: data.balance };
+  return { funded: Boolean(data.funded), ...(data.balance ? { balance: data.balance } : {}) };
 }
 
 export function pookerConfigured(): boolean {

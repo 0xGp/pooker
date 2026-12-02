@@ -310,6 +310,64 @@ export function createMatchedPvp(deviceA: string, deviceB: string): {
   };
 }
 
+/** Live tables guests can bird’s-eye watch (active or lobby with seats). */
+export function listLiveMatches(limit = 12): Array<{
+  matchId: string;
+  mode: MatchMode;
+  status: MatchStatus;
+  moveN: number;
+  turn: Side;
+}> {
+  const rows = getDb()
+    .prepare(
+      `SELECT id, mode, status, move_n, turn FROM cc_matches
+       WHERE status IN ('lobby', 'active')
+       ORDER BY updated_at DESC LIMIT ?`,
+    )
+    .all(limit) as Array<{
+    id: string;
+    mode: MatchMode;
+    status: MatchStatus;
+    move_n: number;
+    turn: Side;
+  }>;
+  return rows.map((r) => ({
+    matchId: r.id,
+    mode: r.mode,
+    status: r.status,
+    moveN: r.move_n,
+    turn: r.turn,
+  }));
+}
+
+/** Pick a random live match and seat the device as guest (bird’s-eye). */
+export function watchRandomLive(input: {
+  deviceId: string;
+  deviceSecret: string;
+}):
+  | { ok: true; matchId: string; seatToken: string; role: "guest"; status: MatchStatus }
+  | { ok: false; error: string; status: number } {
+  const live = listLiveMatches(24);
+  if (live.length === 0) {
+    return { ok: false, error: "No live matches right now. Try again soon.", status: 404 };
+  }
+  const pick = live[Math.floor(Math.random() * live.length)]!;
+  const joined = joinMatch({
+    matchId: pick.matchId,
+    as: "guest",
+    deviceId: input.deviceId,
+    deviceSecret: input.deviceSecret,
+  });
+  if (!joined.ok) return joined;
+  return {
+    ok: true,
+    matchId: pick.matchId,
+    seatToken: joined.seatToken,
+    role: "guest",
+    status: joined.status,
+  };
+}
+
 export function joinMatch(input: {
   matchId: string;
   as: "p2" | "guest";

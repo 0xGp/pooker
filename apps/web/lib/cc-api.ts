@@ -138,6 +138,25 @@ export async function joinMatch(
   );
 }
 
+export async function listLiveMatches(): Promise<{
+  matches: Array<{ matchId: string; mode: string; status: string; moveN: number; turn: string }>;
+}> {
+  return read(await fetch("/api/ciphercheck/live"));
+}
+
+/** Join a random live table as guest — bird’s-eye both armies + gallery chat. */
+export async function watchRandomLive(
+  device: DeviceSession,
+): Promise<{ matchId: string; seatToken: string; role: string; status: string }> {
+  return read(
+    await fetch("/api/ciphercheck/live", {
+      method: "POST",
+      headers: headers(device),
+      body: JSON.stringify({ action: "watch" }),
+    }),
+  );
+}
+
 export async function getView(matchId: string, seatToken: string): Promise<MatchView> {
   return read(
     await fetch(`/api/ciphercheck/matches/${matchId}`, {
