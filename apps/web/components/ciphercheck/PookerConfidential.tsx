@@ -723,34 +723,61 @@ export function PookerConfidential() {
 
       {howOpen && (
         <div className="cc-modal" role="dialog" aria-modal="true" aria-labelledby="cc-how-title">
-          <div className="cc-modal__card cc-modal__card--welcome" onClick={(e) => e.stopPropagation()}>
+          <div className="cc-modal__card cc-modal__card--showcase" onClick={(e) => e.stopPropagation()}>
             <p className="cc-modal__eyebrow">Welcome to Pooker</p>
             <h2 id="cc-how-title" className="cc-modal__title">
-              How to play
+              See the hidden board
             </h2>
             <p className="cc-modal__lead">
-              Hidden checkers. Far pieces stay private until you get close — or Peek. On-chain games lock every piece.
+              Entertainment first: fog checkers where far pieces stay private. On-chain tables lock every piece so explorers cannot dump the army.
             </p>
-            <ol className="cc-modal__list">
+
+            <div className="cc-showcase">
+              <figure className="cc-showcase__shot">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/pooker/board.png" alt="Pooker board — Gold army visible, far Gray still hidden" />
+                <figcaption>
+                  <strong>Your view</strong>
+                  Gold is yours. Empty dark squares are empty — or still hidden.
+                </figcaption>
+              </figure>
+              <figure className="cc-showcase__shot cc-showcase__shot--peek">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/pooker/peek-glow.jpg" alt="Yellow Peek glow on the opponent last move trail" />
+                <figcaption>
+                  <strong className="cc-showcase__peek-label">Peek · yellow glow</strong>
+                  Pay to light their last move trail (from / to / capture). They get told you looked.
+                </figcaption>
+              </figure>
+            </div>
+
+            <ul className="cc-showcase__beats">
               <li>
-                <strong>Board</strong> — you always see your Gold pieces. Far Gray pieces stay hidden until you get next to them.
+                <span className="cc-showcase__dot is-gold" />
+                <span>
+                  <strong>Move</strong> — tap Gold, then a glow square. Jumps forced. Kings fly any diagonal.
+                </span>
               </li>
               <li>
-                <strong>Lock</strong> — each piece is a locked box on the chain. Other people only see the lock, not the piece. Your app opens only the boxes you are allowed to see.
+                <span className="cc-showcase__dot is-lock" />
+                <span>
+                  <strong>Lock</strong> — encrypted tables seal pieces before the board opens. Private · ready.
+                </span>
               </li>
               <li>
-                <strong>Move</strong> — tap your piece, then a glowing square. If you can jump, you must jump. Kings can slide any distance on diagonals.
+                <span className="cc-showcase__dot is-peek" />
+                <span>
+                  <strong>Peek</strong> — coins in practice, a little Sepolia on-chain. Yellow trail only — not the whole middle.
+                </span>
               </li>
               <li>
-                <strong>Peek</strong> — pay to see their last move trail (yellow glow). Practice uses coins; on-chain uses a little Sepolia. They get told you peeked.
+                <span className="cc-showcase__dot is-win" />
+                <span>
+                  <strong>Win</strong> — capture or trap every Gray piece.
+                </span>
               </li>
-              <li>
-                <strong>Play</strong> — vs Computer, open a random table, or invite a friend. When the board locks you will see encrypted · private · ready.
-              </li>
-              <li>
-                <strong>Win</strong> — capture or trap every Gray piece.
-              </li>
-            </ol>
+            </ul>
+
             <button
               type="button"
               className="cc-btn cc-btn--spell"

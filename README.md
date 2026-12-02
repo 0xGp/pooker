@@ -30,7 +30,7 @@ Pooker is fog draughts with flying kings (slide any diagonal) and incomplete inf
 5. Tap a **Gold** piece, then a glowing square. Jumps are forced.
 6. After they move: optional **Peek** (coins locally, or **−0.0005 ETH** on-chain) — yellow trail on those cells.
 
-More: [`docs/POOKER.md`](docs/POOKER.md) · [`docs/FRONTEND.md`](docs/FRONTEND.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+More: [`docs/POOKER.md`](docs/POOKER.md) · [`docs/FRONTEND.md`](docs/FRONTEND.md) · [`docs/RESEARCH.md`](docs/RESEARCH.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 
 ## Quick start
 

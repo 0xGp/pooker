@@ -934,6 +934,121 @@
   overflow: auto;
 }
 
+.cc-modal__card--showcase {
+  width: min(640px, 100%);
+  max-height: min(92vh, 860px);
+  overflow: auto;
+}
+
+.cc-showcase {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .cc-showcase {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cc-showcase__shot {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+  background: #fff;
+  border: 2px solid #3d5166;
+}
+
+.cc-showcase__shot img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border: 1px solid #c5d0dc;
+}
+
+.cc-showcase__shot--peek {
+  border-color: #c98912;
+  box-shadow: 0 0 0 2px rgba(243, 154, 30, 0.35);
+  animation: cc-peek-pulse 1.8s ease-in-out infinite;
+}
+
+.cc-showcase__shot figcaption {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--cc-soft);
+}
+
+.cc-showcase__shot figcaption strong {
+  display: block;
+  color: var(--cc-ink);
+  font-family: var(--cc-font);
+  margin-bottom: 2px;
+}
+
+.cc-showcase__peek-label {
+  color: #a84c00 !important;
+}
+
+.cc-showcase__beats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.cc-showcase__beats li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cc-soft);
+}
+
+.cc-showcase__beats strong {
+  color: var(--cc-ink);
+}
+
+.cc-showcase__dot {
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 50%;
+  border: 2px solid #1a2430;
+}
+
+.cc-showcase__dot.is-gold {
+  background: linear-gradient(160deg, #f2c14e, #d4a017);
+}
+
+.cc-showcase__dot.is-lock {
+  background: linear-gradient(160deg, #4a6d8c, #2a4058);
+}
+
+.cc-showcase__dot.is-peek {
+  background: linear-gradient(160deg, #ffe08a, #f39a1e);
+  box-shadow: 0 0 10px rgba(243, 154, 30, 0.75);
+}
+
+.cc-showcase__dot.is-win {
+  background: linear-gradient(160deg, #5dce7a, #1a7a3c);
+}
+
+@keyframes cc-peek-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(243, 154, 30, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(243, 154, 30, 0.55), 0 0 18px rgba(255, 200, 80, 0.35);
+  }
+}
+
 .cc-modal__eyebrow {
   margin: 0;
   font-family: var(--cc-pixel);
