@@ -351,7 +351,10 @@ export function createMatchedPvp(deviceA: string, deviceB: string): {
   };
 }
 
-/** Live tables guests can bird’s-eye watch (prefer active play). */
+/**
+ * Active games guests can bird’s-eye: vs Computer (cpu) or PvP with both seats filled.
+ * Lobby / finished tables are excluded.
+ */
 export function listLiveMatches(limit = 12): Array<{
   matchId: string;
   mode: MatchMode;
@@ -365,9 +368,22 @@ export function listLiveMatches(limit = 12): Array<{
       `SELECT m.id, m.mode, m.status, m.move_n, m.turn,
               (SELECT COUNT(*) FROM cc_seats s WHERE s.match_id = m.id AND s.role = 'guest') AS watchers
        FROM cc_matches m
-       WHERE m.status IN ('active', 'lobby')
-       ORDER BY CASE m.status WHEN 'active' THEN 0 ELSE 1 END,
-                watchers DESC,
+       WHERE m.status = 'active'
+         AND (
+           m.mode = 'cpu'
+           OR (
+             m.mode = 'pvp'
+             AND EXISTS (
+               SELECT 1 FROM cc_seats p1
+               WHERE p1.match_id = m.id AND p1.role = 'p1' AND p1.is_cpu = 0
+             )
+             AND EXISTS (
+               SELECT 1 FROM cc_seats p2
+               WHERE p2.match_id = m.id AND p2.role = 'p2' AND p2.is_cpu = 0
+             )
+           )
+         )
+       ORDER BY watchers DESC,
                 m.updated_at DESC
        LIMIT ?`,
     )
@@ -389,7 +405,7 @@ export function listLiveMatches(limit = 12): Array<{
   }));
 }
 
-/** Pick a random live match and seat the device as guest (bird’s-eye). */
+/** Pick an active cpu/pvp match and seat the device as guest (bird’s-eye). */
 export function watchRandomLive(input: {
   deviceId: string;
   deviceSecret: string;
@@ -402,14 +418,17 @@ export function watchRandomLive(input: {
       status: MatchStatus;
       guestNo: number;
       displayName: string;
+      mode: MatchMode;
     }
   | { ok: false; error: string; status: number } {
-  // Prefer the hottest live table so guests land in the same gallery room.
-  const live = listLiveMatches(32);
-  const active = live.filter((m) => m.status === "active");
-  const pool = active.length > 0 ? active : live;
+  // Hottest active Computer / PvP table so guests share one gallery.
+  const pool = listLiveMatches(32);
   if (pool.length === 0) {
-    return { ok: false, error: "No live matches right now. Start Practice so guests can watch.", status: 404 };
+    return {
+      ok: false,
+      error: "No active games right now. Start Practice or a PvP table first.",
+      status: 404,
+    };
   }
   const withWatchers = pool.filter((m) => m.watcherCount > 0);
   const ranked = (withWatchers.length > 0 ? withWatchers : pool).slice(0, 3);
@@ -429,6 +448,7 @@ export function watchRandomLive(input: {
     status: joined.status,
     guestNo: joined.guestNo ?? 0,
     displayName: joined.displayName ?? `Guest #${joined.guestNo ?? "?"}`,
+    mode: pick.mode,
   };
 }
 

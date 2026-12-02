@@ -32,11 +32,18 @@ Research narrative (entertainment + Zama): [`RESEARCH.md`](RESEARCH.md).
 
 | Card | Behavior |
 | --- | --- |
-| 🐦 Join as guest | Random live SQLite table · both armies · gallery chat as Guest #N · board cells assemble in |
+| 🐦 Join as guest | Maps onto an **active** Computer (`cpu`) or filled PvP table · both armies · Guest #N gallery (shared realtime) · board cells assemble in |
 | vs Computer | `createSoloMatch` + one `inputProof` seals all **24** pieces |
 | Random table | `createMatch` → wait join → seal 24 |
 | Invite friend | share match # → join → host seals 24 |
 | Practice | Live CPU table (watchable). Same fog rules, no chain |
+
+### Guest bird’s-eye
+
+- Pool: `listLiveMatches` / `watchRandomLive` — **status = active** only. CPU tables, or PvP with human P1 + P2. Lobby / finished are skipped.  
+- Prefer hottest table (most watchers) so guests share one gallery room.  
+- Response includes `mode` (`cpu` | `pvp`) for the UI label.  
+- If none are active: assemble animation still runs, then a centered board overlay — **No games are available**. Gallery stays closed until a table is joined.
 
 ## Litmus in the UI
 

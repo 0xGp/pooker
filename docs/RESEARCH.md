@@ -83,7 +83,7 @@ A later move reseals at most three cells (from / to / capture) with **its own** 
 | Peek | Decrypt **last-move trail** only; yellow glow | Paid reconnaissance; opponent notified |
 | Moves | UI first; chain sync in background | Fun stays snappy; chain stays private |
 
-**Judge path:** How to play (5 steps) → Choose table → vs Computer (encrypt 24, then play) or Practice (same rules, live table). **🐦 Join as guest** bird’s-eyes a live match (both armies) and chats as **Guest #N** in a gallery players never see. Practice teaches the rules; encrypted tables prove the litmus.
+**Judge path:** How to play (5 steps) → Choose table → vs Computer (encrypt 24, then play) or Practice (same rules, live table). **🐦 Join as guest** maps onto an **active** Computer or PvP table (both armies) and chats as **Guest #N** in a gallery players never see — if none are live, the board shows **No games are available** after assemble. Practice teaches the rules; encrypted tables prove the litmus.
 
 ---
 

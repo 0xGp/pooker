@@ -529,6 +529,11 @@
   font-weight: 700;
 }
 
+.cc-board-stage {
+  position: relative;
+  width: 100%;
+}
+
 .cc-board {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -536,6 +541,24 @@
   border: 3px solid var(--cc-blue-dark);
   box-shadow: 0 12px 28px rgba(18, 33, 45, 0.22);
   transition: box-shadow 220ms ease, border-color 220ms ease;
+}
+
+.cc-board-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 20px;
+  background: rgba(18, 28, 38, 0.55);
+  color: #f4f7fa;
+  font-family: var(--cc-font);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: center;
+  pointer-events: none;
 }
 
 .cc-cell {

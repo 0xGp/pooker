@@ -334,6 +334,7 @@ describe("Ciphercheck multiplayer backend", () => {
     if (random.ok) {
       expect(random.guestNo).toBe(2);
       expect(random.displayName).toBe("Guest #2");
+      expect(random.mode).toBe("cpu");
       // Hottest table with watchers — same match gallery for both guests
       expect(random.matchId).toBe(created.matchId);
     }
@@ -371,5 +372,42 @@ describe("Ciphercheck multiplayer backend", () => {
     expect(bad.ok).toBe(false);
     const peek = castPeek({ matchId: created.matchId, seatToken: watch.seatToken });
     expect(peek.ok).toBe(false);
+  });
+
+  it("maps guests only to active cpu/pvp and 404s when none", () => {
+    const guest = register("IdleGuest");
+    const empty = watchRandomLive({ deviceId: guest.deviceId, deviceSecret: guest.deviceSecret });
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) {
+      expect(empty.status).toBe(404);
+      expect(empty.error.toLowerCase()).toContain("no active");
+    }
+
+    const host = register("LobbyOnly");
+    const lobby = createMatch({
+      mode: "pvp",
+      deviceId: host.deviceId,
+      deviceSecret: host.deviceSecret,
+    });
+    expect(lobby.ok).toBe(true);
+    if (!lobby.ok) return;
+    expect(lobby.status).toBe("lobby");
+    const stillEmpty = watchRandomLive({ deviceId: guest.deviceId, deviceSecret: guest.deviceSecret });
+    expect(stillEmpty.ok).toBe(false);
+
+    const solo = register("CpuHost");
+    const cpu = createMatch({
+      mode: "cpu",
+      deviceId: solo.deviceId,
+      deviceSecret: solo.deviceSecret,
+    });
+    expect(cpu.ok).toBe(true);
+    if (!cpu.ok) return;
+    const joined = watchRandomLive({ deviceId: guest.deviceId, deviceSecret: guest.deviceSecret });
+    expect(joined.ok).toBe(true);
+    if (joined.ok) {
+      expect(joined.mode).toBe("cpu");
+      expect(joined.matchId).toBe(cpu.matchId);
+    }
   });
 });

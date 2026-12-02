@@ -163,10 +163,13 @@ export function PookerConfidential() {
   const [watchView, setWatchView] = useState<MatchView | null>(null);
   const [guestNo, setGuestNo] = useState<number | null>(null);
   const [guestName, setGuestName] = useState<string | null>(null);
+  const [watchEmpty, setWatchEmpty] = useState(false);
+  const [watchModeLabel, setWatchModeLabel] = useState<string | null>(null);
   const [galleryDraft, setGalleryDraft] = useState("");
   const [galleryChat, setGalleryChat] = useState<ChatMessage[]>([]);
   /** Bird’s-eye: cells drop in randomly until the board is complete. */
   const [assembleReveal, setAssembleReveal] = useState<Set<number> | null>(null);
+  const [assembleDone, setAssembleDone] = useState(false);
   const assembleTimer = useRef<number | null>(null);
 
   const state = useMemo(() => {
@@ -182,9 +185,10 @@ export function PookerConfidential() {
   const watching = playKind === "watch";
   const rawWatchBoard = watching && watchView ? watchView.cells : null;
   const board = (() => {
-    if (watching && rawWatchBoard) {
-      if (!assembleReveal) return rawWatchBoard;
-      return rawWatchBoard.map((c, i) => (assembleReveal.has(i) ? c : 0));
+    if (watching) {
+      const source = rawWatchBoard ?? Array.from({ length: ciphercheck.CELLS }, () => 0);
+      if (!assembleReveal) return source;
+      return source.map((c, i) => (assembleReveal.has(i) ? c : 0));
     }
     if (liveView && playKind === "practice") return liveView.cells;
     return painted ?? Array.from(fog);
@@ -216,9 +220,13 @@ export function PookerConfidential() {
           ? "Computer wins"
           : "Opponent wins"
     : watching
-      ? watchView?.winner
-        ? "Match over — bird’s-eye watch"
-        : `Bird’s-eye watch · ${watchView?.turn === "player" ? "Gold" : "Gray"} to play`
+      ? watchEmpty
+        ? assembleDone
+          ? "No games are available"
+          : "Looking for an active Computer or PvP table…"
+        : watchView?.winner
+          ? "Match over — bird’s-eye watch"
+          : `Bird’s-eye · ${watchModeLabel ?? "live"} · ${watchView?.turn === "player" ? "Gold" : "Gray"} to play`
       : myTurn
         ? "Your turn — tap a Gold piece, then a glow"
         : vsCpu
@@ -414,6 +422,7 @@ export function PookerConfidential() {
   /** Shuffle indices and reveal cells one-by-one (board fixing itself together). */
   const startBirdAssemble = useCallback(() => {
     clearAssemble();
+    setAssembleDone(false);
     const order = Array.from({ length: ciphercheck.CELLS }, (_, i) => i);
     for (let i = order.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -430,6 +439,7 @@ export function PookerConfidential() {
       if (cursor >= order.length) {
         clearAssemble();
         setAssembleReveal(null);
+        setAssembleDone(true);
       }
     }, 28);
   }, [clearAssemble]);
@@ -480,10 +490,25 @@ export function PookerConfidential() {
     }
   };
 
-  /** Bird’s-eye guest: join a random live SQLite match, see both armies, gallery chat. */
+  /** Bird’s-eye guest: map onto an active Computer or PvP table. */
   const startWatchRandom = async () => {
     setBusy(true);
     setModesOpen(false);
+    setLiveMatchId(null);
+    setLiveSeat(null);
+    setLiveView(null);
+    setWatchEmpty(false);
+    setWatchModeLabel(null);
+    setGalleryChat([]);
+    setPlayKind("watch");
+    setFheLive(false);
+    setBoardPrivate(false);
+    setChainMatchId(null);
+    setSelected(null);
+    setPainted(null);
+    setWatchView(null);
+    setPhase("play");
+    startBirdAssemble();
     try {
       let d = device ?? loadDevice();
       if (!d) {
@@ -491,33 +516,33 @@ export function PookerConfidential() {
         setDevice(d);
       }
       const w = await watchRandomLive(d);
-      setLiveMatchId(null);
-      setLiveSeat(null);
-      setLiveView(null);
       setWatchMatchId(w.matchId);
       setWatchSeat(w.seatToken);
       setGuestNo(w.guestNo);
       setGuestName(w.displayName);
-      setPlayKind("watch");
-      setFheLive(false);
-      setBoardPrivate(false);
-      setChainMatchId(null);
-      setSelected(null);
+      setWatchEmpty(false);
+      setWatchModeLabel(w.mode === "cpu" ? "vs Computer" : "PvP");
       const view = await getView(w.matchId, w.seatToken);
       setWatchView(view);
       setPainted(view.cells);
-      startBirdAssemble();
       const chat = await listChat(w.matchId, w.seatToken);
-      setGalleryChat(chat.messages);
-      setPhase("play");
+      mergeGallery(chat.messages ?? []);
       setLog(
-        `${w.displayName} · bird’s-eye watch · match ${w.matchId.slice(0, 8)}… Both armies visible. Gallery chat is watchers-only.`,
+        `${w.displayName} · bird’s-eye · ${w.mode === "cpu" ? "Computer" : "PvP"} · match ${w.matchId.slice(0, 8)}…`,
       );
-      pushToast(`${w.displayName} joined — bird’s-eye assembling…`, "ok");
+      pushToast(`${w.displayName} joined an active ${w.mode === "cpu" ? "Computer" : "PvP"} table.`, "ok");
       sfx.play("start");
     } catch (e) {
-      fail(e, "No live match to watch right now");
-      setModesOpen(true);
+      // Still finish assemble, then show empty board message.
+      setWatchMatchId(null);
+      setWatchSeat(null);
+      setWatchView(null);
+      setGuestNo(null);
+      setGuestName(null);
+      setWatchEmpty(true);
+      setWatchModeLabel(null);
+      setLog("No active Computer or PvP games to watch right now.");
+      pushToast(humanError(e, "No active games available"), "warn");
     } finally {
       setBusy(false);
     }
@@ -1000,6 +1025,9 @@ export function PookerConfidential() {
     setWatchView(null);
     setGuestNo(null);
     setGuestName(null);
+    setWatchEmpty(false);
+    setWatchModeLabel(null);
+    setAssembleDone(false);
     setGalleryChat([]);
     setModesOpen(true);
     setLog(account ? `Wallet ${shortAddr(account)}. Pick encrypted play or practice.` : "Connect wallet to play on-chain.");
@@ -1249,7 +1277,7 @@ export function PookerConfidential() {
                 <strong>
                   <span aria-hidden="true">🐦 </span>Join as guest
                 </strong>
-                <span>Watch a random live match — see both armies. Gallery chat is watchers-only.</span>
+                <span>Watch any active Computer or PvP table — both armies + gallery. Empty if none are live.</span>
               </button>
               <button
                 type="button"
@@ -1381,11 +1409,17 @@ export function PookerConfidential() {
               {watching && (
                 <div className="cc-ready cc-ready--watch" role="status">
                   <strong>
-                    🐦 Bird’s-eye · {guestName ?? (guestNo != null ? `Guest #${guestNo}` : "guest")}
+                    🐦 Bird’s-eye
+                    {watchEmpty
+                      ? ""
+                      : ` · ${guestName ?? (guestNo != null ? `Guest #${guestNo}` : "guest")}`}
                   </strong>
                   <p>
-                    Live match {watchMatchId ? `${watchMatchId.slice(0, 8)}…` : ""}. You see both armies. No moves /
-                    Peek — chat in the gallery as your Guest # (players never see it).
+                    {watchEmpty
+                      ? assembleDone
+                        ? "No active Computer or PvP games right now. Come back when a table is playing."
+                        : "Assembling the board while we look for an active table…"
+                      : `Live ${watchModeLabel ?? "match"} ${watchMatchId ? `${watchMatchId.slice(0, 8)}…` : ""}. You see both armies. No moves / Peek — gallery chat is watchers-only.`}
                   </p>
                 </div>
               )}
@@ -1448,12 +1482,12 @@ export function PookerConfidential() {
                   </button>
                 </div>
               )}
-              {watching && (
+              {watching && !watchEmpty && (
                 <div className="cc-spell">
                   <strong>Gallery room · {guestName ?? "Guest"}</strong>
                   <p>
-                    Live for every guest on match {watchMatchId ? `${watchMatchId.slice(0, 8)}…` : ""}. Players never
-                    see this chat.
+                    Live for every guest on this {watchModeLabel ?? "active"} table
+                    {watchMatchId ? ` (${watchMatchId.slice(0, 8)}…)` : ""}. Players never see this chat.
                   </p>
                   <ul className="cc-chat__list cc-chat__list--compact">
                     {galleryChat.filter((m) => m.channel === "gallery").length === 0 && (
@@ -1519,7 +1553,9 @@ export function PookerConfidential() {
                   {watching
                     ? assembleReveal
                       ? "🐦 Board assembling…"
-                      : `🐦 ${guestName ?? "Guest"} watch`
+                      : watchEmpty
+                        ? "🐦 No active table"
+                        : `🐦 ${guestName ?? "Guest"} · ${watchModeLabel ?? "live"}`
                     : "Empty dark = empty or hidden"}
                 </span>
                 {(liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) && (
@@ -1527,52 +1563,59 @@ export function PookerConfidential() {
                 )}
                 {boardPrivate && <span className="cc-legend__glow">Private · encrypted</span>}
               </div>
-              <div
-                className={`cc-board ${
-                  (liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) ? "is-peeking" : ""
-                } ${boardPrivate ? "is-private" : ""} ${watching && assembleReveal ? "is-assembling" : ""}`}
-                role="grid"
-                aria-label="Checkers board"
-              >
-                {Array.from({ length: ciphercheck.CELLS }, (_, i) => {
-                  const row = (i / ciphercheck.BOARD) | 0;
-                  const col = i % ciphercheck.BOARD;
-                  const dark = ciphercheck.isDark(row, col);
-                  const cell = board[i] ?? 0;
-                  const trail =
-                    liveView && liveView.peekLeft > 0
-                      ? liveView.peekCells ?? []
-                      : state.peekLeft.player > 0
-                        ? state.peekCells.player ?? []
-                        : [];
-                  const peekGlow = !watching && trail.includes(i);
-                  const placing = Boolean(watching && assembleReveal && assembleReveal.has(i));
-                  const waiting = Boolean(watching && assembleReveal && !assembleReveal.has(i));
-                  return (
-                    <button
-                      key={i}
-                      type="button"
-                      className={[
-                        "cc-cell",
-                        dark ? "is-dark" : "is-light",
-                        selected === i ? "is-sel" : "",
-                        targets.has(i) ? "is-target" : "",
-                        peekGlow ? "is-peek" : "",
-                        placing ? "is-placing" : "",
-                        waiting ? "is-waiting-place" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      disabled={watching || !dark || busy || !!liveWinner || !myTurn}
-                      onClick={() => void onCell(i)}
-                      aria-label={`Square ${row + 1},${col + 1}`}
-                    >
-                      {cell > 0 ? (
-                        <span className={`${pieceClass(cell)}${peekGlow ? " is-peek-piece" : ""}`} />
-                      ) : null}
-                    </button>
-                  );
-                })}
+              <div className="cc-board-stage">
+                <div
+                  className={`cc-board ${
+                    (liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) ? "is-peeking" : ""
+                  } ${boardPrivate ? "is-private" : ""} ${watching && assembleReveal ? "is-assembling" : ""}`}
+                  role="grid"
+                  aria-label="Checkers board"
+                >
+                  {Array.from({ length: ciphercheck.CELLS }, (_, i) => {
+                    const row = (i / ciphercheck.BOARD) | 0;
+                    const col = i % ciphercheck.BOARD;
+                    const dark = ciphercheck.isDark(row, col);
+                    const cell = board[i] ?? 0;
+                    const trail =
+                      liveView && liveView.peekLeft > 0
+                        ? liveView.peekCells ?? []
+                        : state.peekLeft.player > 0
+                          ? state.peekCells.player ?? []
+                          : [];
+                    const peekGlow = !watching && trail.includes(i);
+                    const placing = Boolean(watching && assembleReveal && assembleReveal.has(i));
+                    const waiting = Boolean(watching && assembleReveal && !assembleReveal.has(i));
+                    return (
+                      <button
+                        key={i}
+                        type="button"
+                        className={[
+                          "cc-cell",
+                          dark ? "is-dark" : "is-light",
+                          selected === i ? "is-sel" : "",
+                          targets.has(i) ? "is-target" : "",
+                          peekGlow ? "is-peek" : "",
+                          placing ? "is-placing" : "",
+                          waiting ? "is-waiting-place" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        disabled={watching || !dark || busy || !!liveWinner || !myTurn}
+                        onClick={() => void onCell(i)}
+                        aria-label={`Square ${row + 1},${col + 1}`}
+                      >
+                        {cell > 0 ? (
+                          <span className={`${pieceClass(cell)}${peekGlow ? " is-peek-piece" : ""}`} />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+                {watching && watchEmpty && assembleDone && (
+                  <div className="cc-board-empty" role="status">
+                    No games are available
+                  </div>
+                )}
               </div>
             </div>
           )}

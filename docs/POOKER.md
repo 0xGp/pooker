@@ -37,7 +37,8 @@ Frontend (`@zama-fhe/sdk`): `encrypt` euint8 inputs → contract → `decryption
 3. Tap piece → glow square; jumps forced; kings fly any diagonal.  
 4. Far enemies hidden until contact.  
 5. **Peek** after they move: yellow trail on their last cells (coins or Sepolia).  
-6. Win = capture or trap the other side.
+6. Win = capture or trap the other side.  
+7. **🐦 Guest** — bird’s-eye any **active** Practice/Computer or filled PvP table (both armies + Guest #N gallery). If nothing is active, the board assembles then shows **No games are available**.
 
 ## Repo map
 

@@ -40,7 +40,7 @@ One line: “You always see Gold. Far Gray stays hidden until contact — or Pee
 6. Say: “Peek only opens their last move trail. They get notified.”
 
 **1:50–2:20 · Optional bird’s-eye (keep short)**  
-“Guests can bird’s-eye a **practice** table and chat as Guest #N — players never see gallery chat. Encrypted tables keep the far army locked.”
+“Guests map onto any **active** Computer or PvP table, see both armies, and chat as Guest #N — players never see gallery chat. If nothing’s live, the board says no games are available. Encrypted tables still keep the far army locked.”
 
 **2:20–2:50 · Close**  
 Show contract address / Sepolia tx if you have one.  

@@ -106,7 +106,7 @@ Season 5 money (optional Act 2): stake in **cUSDT / ERC-7984**; pot split on win
 | `cc_money_intents` | Peek / stake queue → Sepolia later |
 | Worker | `pnpm --filter @skill-arena/web worker` pairs queue + expires stale |
 
-**Modes:** random PvP · invite PvP · vs Computer (house/dev wallet) · guest watch (fog).
+**Modes:** random PvP · invite PvP · vs Computer (house/dev wallet) · guest bird’s-eye of **active** cpu/pvp only (404 + empty board UI when none).
 
 **Randomness:** seating uses OS CSPRNG (`randomInt`) today. On Sepolia, prefer **`FHE.rand`** for seat / first-move — unbiasable and verifiable under encryption, stronger fairness story than client `Math.random` or a trust-me server seed alone.
 

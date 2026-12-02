@@ -4,15 +4,18 @@
   "description": "Seedrush: seeded skill mini-games with daily test-ETH vaults. Testnet prototype, not audited, not for real funds.",
   "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "pnpm --filter @skill-arena/web dev",
-    "build": "pnpm -r build",
+    "build": "pnpm --filter @skill-arena/web build",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @skill-arena/web test:e2e"
+  },
+  "dependencies": {
+    "next": "16.4.2"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

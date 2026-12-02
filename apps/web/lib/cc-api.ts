@@ -168,6 +168,7 @@ export async function watchRandomLive(
   status: string;
   guestNo: number;
   displayName: string;
+  mode: "pvp" | "cpu";
 }> {
   return read(
     await fetch("/api/ciphercheck/live", {
