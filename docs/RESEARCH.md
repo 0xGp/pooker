@@ -91,6 +91,10 @@ A later move reseals at most three cells (from / to / capture) with **its own** 
 
 | Asset | Use |
 | --- | --- |
+| `docs/assets/howto/01-your-board.png` … `05-win.png` | How to play steps 1–5 (live capture) |
+| `docs/assets/howto/06-choose-table.png` | Modes incl. 🐦 Join as guest |
+| `docs/assets/howto/07-practice-board.png` | Fog board — 12 Gold visible, Gray hidden |
+| `docs/assets/howto/pooker-how-it-works-30s.mp4` | ~30s slideshow of the above |
 | `docs/assets/pooker-ui.png` | Live board / product shot |
 | `docs/assets/pooker-peek-glow.jpg` | Peek yellow-trail showcase (welcome modal) |
 | `docs/FRONTEND.md` | UI flows |
