@@ -69,7 +69,43 @@ function loadMatch(id: string): MatchRow | null {
   return row ?? null;
 }
 
+function lastMovesFromDb(matchId: string): Record<Side, { from: number; to: number; capture: number | null } | null> {
+  const rows = getDb()
+    .prepare(
+      `SELECT seat_role, from_idx, to_idx, capture_idx FROM cc_moves WHERE match_id = ? ORDER BY move_n DESC LIMIT 40`,
+    )
+    .all(matchId) as Array<{
+    seat_role: string;
+    from_idx: number;
+    to_idx: number;
+    capture_idx: number | null;
+  }>;
+  const out: Record<Side, { from: number; to: number; capture: number | null } | null> = {
+    player: null,
+    cpu: null,
+  };
+  for (const r of rows) {
+    const side: Side = r.seat_role === "p1" ? "player" : "cpu";
+    if (out[side]) continue;
+    out[side] = { from: r.from_idx, to: r.to_idx, capture: r.capture_idx };
+    if (out.player && out.cpu) break;
+  }
+  return out;
+}
+
 function hydrate(row: MatchRow): MatchEngine {
+  const lastMove = lastMovesFromDb(row.id);
+  const peekCells: Record<Side, number[]> = { player: [], cpu: [] };
+  if (row.peek_player > 0 && lastMove.cpu) {
+    peekCells.player = [lastMove.cpu.from, lastMove.cpu.to, ...(lastMove.cpu.capture !== null ? [lastMove.cpu.capture] : [])];
+  }
+  if (row.peek_cpu > 0 && lastMove.player) {
+    peekCells.cpu = [
+      lastMove.player.from,
+      lastMove.player.to,
+      ...(lastMove.player.capture !== null ? [lastMove.player.capture] : []),
+    ];
+  }
   return CiphercheckMatch.hydrate({
     cells: b64ToCells(row.cells_b64),
     turn: row.turn,
@@ -77,6 +113,8 @@ function hydrate(row: MatchRow): MatchEngine {
     mustContinue: row.must_continue,
     peekLeft: { player: row.peek_player, cpu: row.peek_cpu },
     lastGlimpse: (row.last_glimpse as Side | null) ?? null,
+    lastMove,
+    peekCells,
   });
 }
 
@@ -460,7 +498,7 @@ export function castPeek(input: {
       input.matchId,
       seat.role,
       result.cost,
-      JSON.stringify({ battleLine: true, notify: result.notify }),
+      JSON.stringify({ trail: true, notify: result.notify }),
       nowIso(),
     );
 
