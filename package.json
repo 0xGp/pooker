@@ -15,7 +15,7 @@
     "test:e2e": "pnpm --filter @skill-arena/web test:e2e"
   },
   "dependencies": {
-    "next": "16.4.2"
+    "next": "16.5.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
