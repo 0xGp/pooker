@@ -523,32 +523,61 @@ export function PookerConfidential() {
     }
   };
 
-  /** Real-time board + gallery for guests (SSE + poll backup). */
+  /** Merge gallery messages by id so every guest sees the same live room. */
+  const mergeGallery = useCallback((incoming: ChatMessage[]) => {
+    const galleryOnly = incoming.filter((m) => m.channel === "gallery");
+    setGalleryChat((prev) => {
+      const map = new Map<number, ChatMessage>();
+      // Keep optimistic (-id) only until the server echo arrives.
+      for (const m of prev) {
+        if (m.id < 0) map.set(m.id, m);
+      }
+      for (const m of galleryOnly) map.set(m.id, m);
+      const serverBodies = new Set(galleryOnly.map((m) => `${m.fromLabel}|${m.body}`));
+      for (const [id, m] of [...map.entries()]) {
+        if (id < 0 && serverBodies.has(`${m.fromLabel}|${m.body}`)) map.delete(id);
+      }
+      return [...map.values()].sort((a, b) => a.id - b.id);
+    });
+  }, []);
+
+  /** Real-time board + gallery for guests (fast chat poll + SSE). */
   useEffect(() => {
     if (!watching || !watchMatchId || !watchSeat) return;
     let dead = false;
-    const sync = async () => {
+    const syncBoard = async () => {
       try {
         const view = await getView(watchMatchId, watchSeat);
-        if (dead) return;
-        setWatchView(view);
-        const chat = await listChat(watchMatchId, watchSeat);
-        if (!dead) setGalleryChat(chat.messages);
+        if (!dead) setWatchView(view);
       } catch {
         /* keep last */
       }
     };
-    void sync();
-    const stopEs = openMatchEvents(watchMatchId, watchSeat, () => {
-      void sync();
+    const syncChat = async () => {
+      try {
+        const chat = await listChat(watchMatchId, watchSeat);
+        if (!dead) mergeGallery(chat.messages ?? []);
+      } catch {
+        /* keep last */
+      }
+    };
+    const syncAll = async () => {
+      await Promise.all([syncBoard(), syncChat()]);
+    };
+    void syncAll();
+    const stopEs = openMatchEvents(watchMatchId, watchSeat, (ev) => {
+      if (ev.type === "chat") void syncChat();
+      else void syncAll();
     });
-    const id = window.setInterval(() => void sync(), 1400);
+    const boardId = window.setInterval(() => void syncBoard(), 1600);
+    const chatId = window.setInterval(() => void syncChat(), 700);
     return () => {
       dead = true;
       stopEs();
-      window.clearInterval(id);
+      window.clearInterval(boardId);
+      window.clearInterval(chatId);
     };
-  }, [watching, watchMatchId, watchSeat]);
+  }, [watching, watchMatchId, watchSeat, mergeGallery]);
 
   /** Players see watcher presence while hosting a live practice table. */
   useEffect(() => {
@@ -978,12 +1007,25 @@ export function PookerConfidential() {
 
   const sendGallery = async () => {
     if (!watchMatchId || !watchSeat || !galleryDraft.trim()) return;
+    const body = galleryDraft.trim();
+    const optimistic: ChatMessage = {
+      id: -Date.now(),
+      channel: "gallery",
+      fromSeat: guestNo != null ? `guest#${guestNo}` : "guest",
+      fromLabel: guestName ?? (guestNo != null ? `Guest #${guestNo}` : "Guest"),
+      toSeat: null,
+      body,
+      createdAt: new Date().toISOString(),
+    };
+    setGalleryDraft("");
+    setGalleryChat((prev) => [...prev, optimistic]);
     try {
-      await sendChat(watchMatchId, watchSeat, "gallery", galleryDraft.trim());
-      setGalleryDraft("");
+      await sendChat(watchMatchId, watchSeat, "gallery", body);
       const chat = await listChat(watchMatchId, watchSeat);
-      setGalleryChat(chat.messages);
+      mergeGallery(chat.messages ?? []);
     } catch (e) {
+      setGalleryChat((prev) => prev.filter((m) => m.id !== optimistic.id));
+      setGalleryDraft(body);
       fail(e, "Gallery chat failed");
     }
   };
@@ -1409,10 +1451,18 @@ export function PookerConfidential() {
               {watching && (
                 <div className="cc-spell">
                   <strong>Gallery room · {guestName ?? "Guest"}</strong>
-                  <p>Watchers only — each guest has a unique # saved in SQLite. Players never see this chat.</p>
+                  <p>
+                    Live for every guest on match {watchMatchId ? `${watchMatchId.slice(0, 8)}…` : ""}. Players never
+                    see this chat.
+                  </p>
                   <ul className="cc-chat__list cc-chat__list--compact">
-                    {galleryChat.length === 0 && <li className="cc-chat__msg is-sys">Say hi from the stands…</li>}
-                    {galleryChat.slice(-10).map((m) => (
+                    {galleryChat.filter((m) => m.channel === "gallery").length === 0 && (
+                      <li className="cc-chat__msg is-sys">Say hi from the stands…</li>
+                    )}
+                    {galleryChat
+                      .filter((m) => m.channel === "gallery")
+                      .slice(-12)
+                      .map((m) => (
                       <li key={m.id} className="cc-chat__msg is-gallery">
                         <span className="cc-chat__who">{m.fromLabel || m.fromSeat}</span>
                         {m.body}

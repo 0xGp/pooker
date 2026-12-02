@@ -334,6 +334,14 @@ describe("Ciphercheck multiplayer backend", () => {
     if (random.ok) {
       expect(random.guestNo).toBe(2);
       expect(random.displayName).toBe("Guest #2");
+      // Hottest table with watchers — same match gallery for both guests
+      expect(random.matchId).toBe(created.matchId);
+    }
+
+    const shared = listChat(created.matchId, rejoin.seatToken);
+    expect(shared.ok).toBe(true);
+    if (shared.ok) {
+      expect(shared.messages.filter((m) => m.channel === "gallery").length).toBeGreaterThanOrEqual(2);
     }
   });
 

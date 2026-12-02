@@ -178,7 +178,7 @@ export async function watchRandomLive(
   );
 }
 
-/** Live SSE pulses for match + chat (fallback: poll getView). */
+/** Live SSE pulses for match + chat (fallback: poll getView / listChat). */
 export function openMatchEvents(
   matchId: string,
   seatToken: string,
@@ -192,6 +192,9 @@ export function openMatchEvents(
     } catch {
       /* ignore malformed */
     }
+  };
+  es.onerror = () => {
+    // Browser will retry EventSource; polling covers gaps.
   };
   return () => es.close();
 }

@@ -367,6 +367,7 @@ export function listLiveMatches(limit = 12): Array<{
        FROM cc_matches m
        WHERE m.status IN ('active', 'lobby')
        ORDER BY CASE m.status WHEN 'active' THEN 0 ELSE 1 END,
+                watchers DESC,
                 m.updated_at DESC
        LIMIT ?`,
     )
@@ -403,14 +404,16 @@ export function watchRandomLive(input: {
       displayName: string;
     }
   | { ok: false; error: string; status: number } {
-  // Prefer actively playing tables (moves or recently updated active).
+  // Prefer the hottest live table so guests land in the same gallery room.
   const live = listLiveMatches(32);
   const active = live.filter((m) => m.status === "active");
   const pool = active.length > 0 ? active : live;
   if (pool.length === 0) {
     return { ok: false, error: "No live matches right now. Start Practice so guests can watch.", status: 404 };
   }
-  const pick = pool[Math.floor(Math.random() * pool.length)]!;
+  const withWatchers = pool.filter((m) => m.watcherCount > 0);
+  const ranked = (withWatchers.length > 0 ? withWatchers : pool).slice(0, 3);
+  const pick = ranked[Math.floor(Math.random() * ranked.length)]!;
   const joined = joinMatch({
     matchId: pick.matchId,
     as: "guest",
