@@ -269,13 +269,21 @@ export async function encryptPieces(
   userAddress: Address,
 ): Promise<{ handles: Hex[]; inputProof: Hex }> {
   if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
+  console.log("[Pooker FHE] ENCRYPT start", { count: pieces.length, pieces, user: userAddress });
+  const t0 = performance.now();
   const sdk = await getPookerSdk();
   const { encryptedValues, inputProof } = await sdk.encrypt({
     values: pieces.map((p) => ({ type: "euint8" as const, value: BigInt(p) })),
     contractAddress: POOKER_ADDRESS as Address,
     userAddress,
   });
-  return { handles: [...encryptedValues], inputProof };
+  const handles = [...encryptedValues] as Hex[];
+  console.log("[Pooker FHE] ENCRYPT done", {
+    ms: Math.round(performance.now() - t0),
+    handles: handles.map((h) => `${h.slice(0, 10)}…`),
+    proofBytes: inputProof.length,
+  });
+  return { handles, inputProof };
 }
 
 /** Collect occupied cells to seal. */
@@ -299,6 +307,7 @@ export async function encryptBoardPayload(
   onProgress?: (label: string) => void,
 ): Promise<{ cells: number[]; handles: Hex[]; inputProof: Hex; total: number }[]> {
   const entries = occupiedSealEntries(cells);
+  console.log("[Pooker FHE] ENCRYPT board payload", { pieces: entries.length, account });
   const batches: { cells: number[]; handles: Hex[]; inputProof: Hex; total: number }[] = [];
   for (let i = 0; i < entries.length; i += SEAL_CHUNK) {
     const chunk = entries.slice(i, i + SEAL_CHUNK);
@@ -314,6 +323,7 @@ export async function encryptBoardPayload(
       total: entries.length,
     });
   }
+  console.log("[Pooker FHE] ENCRYPT board batches ready", { batches: batches.length, pieces: entries.length });
   return batches;
 }
 
@@ -327,10 +337,12 @@ export async function submitSealedBatches(
   let done = 0;
   const total = batches[0]?.total ?? 0;
   for (const batch of batches) {
+    console.log("[Pooker FHE] SEAL on-chain", { matchId: matchId.toString(), cells: batch.cells.length });
     await writeAndWait(account, "sealCells", [matchId, batch.cells, batch.handles, batch.inputProof]);
     done += batch.cells.length;
     onProgress?.(done, total || done);
   }
+  console.log("[Pooker FHE] SEAL complete", { matchId: matchId.toString(), pieces: done });
 }
 
 /** Seal occupied cells (encrypt + submit). Prefer encryptBoardPayload + submit for parallel UX. */
@@ -366,6 +378,30 @@ export async function peekBattleLine(account: Address, matchId: bigint): Promise
   return writeAndWait(account, "peekBattleLine", [matchId]);
 }
 
+/** Pay Sepolia PEEK_FEE and allow decrypt on last-move trail cells. */
+export async function peekMoveTrail(
+  account: Address,
+  matchId: bigint,
+  cells: number[],
+  feeWei: bigint,
+): Promise<Hex> {
+  if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
+  console.log("[Pooker FHE] PEEK move trail", { matchId: matchId.toString(), cells, feeWei: feeWei.toString() });
+  const wallet = await getPookerWalletClient();
+  const hash = await wallet.writeContract({
+    chain: sepolia,
+    account: managedAccount ?? account,
+    address: POOKER_ADDRESS as Address,
+    abi: POOKER_ABI,
+    functionName: "peekMoveTrail",
+    args: [matchId, cells],
+    value: feeWei,
+  });
+  await getPookerPublicClient().waitForTransactionReceipt({ hash });
+  console.log("[Pooker FHE] PEEK sealed", { tx: hash });
+  return hash;
+}
+
 export async function applyEncryptedMove(args: {
   account: Address;
   matchId: bigint;
@@ -376,11 +412,18 @@ export async function applyEncryptedMove(args: {
   pieceTo: number;
   pieceCapture: number;
 }): Promise<Hex> {
+  console.log("[Pooker FHE] ENCRYPT move", {
+    matchId: args.matchId.toString(),
+    from: args.from,
+    to: args.to,
+    capture: args.capture,
+    pieceTo: args.pieceTo,
+  });
   const { handles, inputProof } = await encryptPieces(
     [args.pieceFrom, args.pieceTo, args.pieceCapture],
     args.account,
   );
-  return writeAndWait(args.account, "applyMove", [
+  const hash = await writeAndWait(args.account, "applyMove", [
     args.matchId,
     args.from,
     args.to,
@@ -390,6 +433,15 @@ export async function applyEncryptedMove(args: {
     handles[2],
     inputProof,
   ]);
+  console.log("[Pooker FHE] ENCRYPT move sealed on-chain", { tx: hash });
+  return hash;
+}
+
+/** Fire-and-forget move seal — never blocks the board UI. */
+export function queueEncryptedMove(args: Parameters<typeof applyEncryptedMove>[0]): void {
+  void applyEncryptedMove(args).catch((err) => {
+    console.warn("[Pooker FHE] background move encrypt failed", err);
+  });
 }
 
 export async function decryptAllowedCells(
@@ -397,6 +449,8 @@ export async function decryptAllowedCells(
   cells: number[],
 ): Promise<Record<number, number>> {
   if (!pookerConfigured() || cells.length === 0) return {};
+  console.log("[Pooker FHE] DECRYPT start", { matchId: matchId.toString(), cells: cells.length, indexes: cells });
+  const t0 = performance.now();
   const sdk = await getPookerSdk();
   const inputs: { encryptedValue: Hex; contractAddress: Address; cell: number }[] = [];
   for (const cell of cells) {
@@ -404,7 +458,10 @@ export async function decryptAllowedCells(
     if (!handle || handle === "0x0000000000000000000000000000000000000000000000000000000000000000") continue;
     inputs.push({ encryptedValue: handle, contractAddress: POOKER_ADDRESS as Address, cell });
   }
-  if (inputs.length === 0) return {};
+  if (inputs.length === 0) {
+    console.log("[Pooker FHE] DECRYPT skip — no handles");
+    return {};
+  }
   try {
     const values = await sdk.decryption.decryptValues(
       inputs.map(({ encryptedValue, contractAddress }) => ({ encryptedValue, contractAddress })),
@@ -415,8 +472,14 @@ export async function decryptAllowedCells(
       if (typeof clear === "bigint") out[cell] = Number(clear);
       else if (typeof clear === "number") out[cell] = clear;
     }
+    console.log("[Pooker FHE] DECRYPT done", {
+      ms: Math.round(performance.now() - t0),
+      opened: Object.keys(out).length,
+      sample: Object.entries(out).slice(0, 8),
+    });
     return out;
-  } catch {
+  } catch (err) {
+    console.warn("[Pooker FHE] DECRYPT failed", err);
     return {};
   }
 }

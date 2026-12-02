@@ -4,11 +4,14 @@ export const CIPHERCHECK_RULESET_ID = "ciphercheck-v1";
 export const BOARD = 8;
 export const CELLS = BOARD * BOARD;
 
-/** Mid-board rows where a paid Glimpse spell can peek (0-index). */
+/** @deprecated Mid-board rows — Peek is last-move trail now, not battle line. Kept for older UI. */
 export const BATTLE_LINE_ROWS = [3, 4] as const;
 
-/** Practice-chip cost to cast Glimpse (Sepolia → cUSDT / ERC-7984). */
+/** Practice-chip cost to Peek the opponent’s last move trail. */
 export const GLIMPSE_COST = 25;
+
+/** On-chain Peek fee (Sepolia wei) — paid with peekMoveTrail. */
+export const PEEK_FEE_WEI = 500_000_000_000_000n; // 0.0005 ETH
 
 /** 0 empty, 1 player man, 2 player king, 3 cpu man, 4 cpu king */
 export type Cell = 0 | 1 | 2 | 3 | 4;

@@ -143,7 +143,31 @@ contract Pooker is ZamaEthereumConfig {
         }
     }
 
-    /** Peek: allow mid battle-line rows 3–4 (cells 24..39) for the caller. */
+    /** Sepolia fee to Peek an opponent's last-move trail (from / to / capture). */
+    uint256 public constant PEEK_FEE = 0.0005 ether;
+
+    /**
+     * Peek: pay PEEK_FEE, then FHE.allow on the move-trail cells (max 3).
+     * Yellow glow + decrypt those cells in the caller's browser — not the middle band.
+     */
+    function peekMoveTrail(uint256 matchId, uint8[] calldata cells) external payable {
+        Match storage m = matches[matchId];
+        require(m.sealedBoard, "unsealed");
+        require(msg.value >= PEEK_FEE, "fee");
+        require(cells.length > 0 && cells.length <= 3, "len");
+        _seat(m);
+
+        for (uint256 i = 0; i < cells.length; i++) {
+            uint8 cell = cells[i];
+            require(cell < CELLS, "cell");
+            euint8 enc = board[matchId][cell];
+            FHE.allow(enc, msg.sender);
+            emit VisionOpened(matchId, msg.sender, cell);
+        }
+        emit Peeked(matchId, msg.sender);
+    }
+
+    /** @dev Legacy mid-row Peek — prefer peekMoveTrail. */
     function peekBattleLine(uint256 matchId) external {
         Match storage m = matches[matchId];
         require(m.sealedBoard, "unsealed");

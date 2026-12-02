@@ -148,4 +148,4 @@ Scores below are **design fit / projected judge read** if Sepolia + video land.
 
 ### If you stay on Hidden Checkers
 Must-have for judges:  
-encrypted enemy cells · allow vision on contact/Peek · guests don’t get full board · optional Peek paid in cUSDT · human demo of fog → peek glow → capture.
+encrypted enemy cells · allow vision on contact · Peek = last-move trail (yellow) paid in Sepolia / coins · guests don’t get full board · human demo of fog → yellow Peek glow → capture.

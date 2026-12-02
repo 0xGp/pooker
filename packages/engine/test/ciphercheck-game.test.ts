@@ -56,6 +56,25 @@ describe("ciphercheck", () => {
     expect(moves.every((m) => m.capture === null)).toBe(true);
   });
 
+  it("Peeks the opponent last-move trail with yellow cells", () => {
+    const m = CiphercheckMatch.start();
+    const move = m.movesForPlayer().find((x) => x.capture === null)!;
+    m.apply(move, "player");
+    m.cpuMove();
+    const trail = m.state.lastMove.cpu;
+    expect(trail).toBeTruthy();
+    const { cells, cost } = m.castGlimpse("player");
+    expect(cost).toBe(25);
+    expect(cells).toContain(trail!.from);
+    expect(cells).toContain(trail!.to);
+    expect(m.state.peekCells.player).toEqual(cells);
+    const view = m.visibleFor("player");
+    // Landing cell should be visible under Peek if an enemy sits there
+    if (isCpu(m.state.cells[trail!.to]! as 3 | 4)) {
+      expect(view[trail!.to]).toBe(m.state.cells[trail!.to]);
+    }
+  });
+
   it("lets a flying king capture from distance and land beyond", () => {
     const cells = new Uint8Array(64);
     cells[idx(7, 0)] = 2; // player king

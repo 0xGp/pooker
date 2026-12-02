@@ -11,6 +11,8 @@ export const POOKER_ABI = parseAbi([
   "function openVision(uint256 matchId, uint8 cell)",
   "function openVisionBatch(uint256 matchId, uint8[] cells)",
   "function peekBattleLine(uint256 matchId)",
+  "function peekMoveTrail(uint256 matchId, uint8[] cells) payable",
+  "function PEEK_FEE() view returns (uint256)",
   "function applyMove(uint256 matchId, uint8 fromCell, uint8 toCell, uint8 captureCell, bytes32 encFrom, bytes32 encTo, bytes32 encCapture, bytes inputProof)",
   "function isOccupied(uint256 matchId, uint8 cell) returns (bytes32)",
   "function getCell(uint256 matchId, uint8 cell) view returns (bytes32)",

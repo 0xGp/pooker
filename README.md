@@ -1,21 +1,21 @@
 # Pooker
 
-**Fog-of-war checkers** — far pieces stay hidden until you get close, or you pay to **Peek**.
+**Fog-of-war checkers** — far pieces stay hidden until you get close, or you **Peek** their last move trail (yellow glow).
 
 Built by **[0xGp](https://github.com/0xGp)** for [Zama Season 5 · Confidential Gaming](https://www.zama.org/post/zama-developer-program-mainnet-season-5-confidential-gaming).
 
 ![Pooker live UI](docs/assets/pooker-ui.png)
 
-> Practice coins only — not real money. Sepolia / cUSDT path comes next.
+> Practice uses coins. Encrypted Peek pays a little Sepolia ETH. Not mainnet money.
 
 ## What is Pooker?
 
 Pooker is fog draughts with flying kings (slide any diagonal) and incomplete information:
 
 - You always see **your** army.
-- Enemy pieces stay **fogged** until they touch yours.
-- Spend coins to **Peek** the middle for one turn (opponent gets notified).
-- Practice vs Computer; Protocol mode seals the board with **Zama FHEVM**.
+- Enemy pieces stay **hidden** until they touch yours.
+- **Peek** buys vision on their **last move** (`from` / `to` / capture) — yellow glow; they get notified.
+- Practice vs Computer locally, or lock the board with **Zama FHEVM** on Sepolia.
 
 **Build rule:** keep it simple — core fog game E2E + contract + frontend. Cut extras until that works.
 
@@ -23,14 +23,14 @@ Pooker is fog draughts with flying kings (slide any diagonal) and incomplete inf
 
 ## How to play
 
-1. Run the app (below) and open the play page.
-2. Enter your name → **Start · mint wallet**.
-3. Choose **vs Computer** or **Find random rival** (keep the worker running for matchmaking).
-4. Tap a **Gold** piece, then a glowing square. Jumps are forced.
-5. Optional: **Peek (−25)** to reveal the middle for one turn.
-6. Use table chat while you play.
+1. Run the app (below) and open the home page.
+2. Read the how-to modal → **Choose table** (cabinet rises from the bottom).
+3. **Connect wallet** or **Let system handle wallet**.
+4. Pick vs Computer / random / friend (encrypted) or Practice.
+5. Tap a **Gold** piece, then a glowing square. Jumps are forced.
+6. After they move: optional **Peek** (coins locally, or **−0.0005 ETH** on-chain) — yellow trail on those cells.
 
-More detail: [`docs/POOKER.md`](docs/POOKER.md)
+More: [`docs/POOKER.md`](docs/POOKER.md) · [`docs/FRONTEND.md`](docs/FRONTEND.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 
 ## Quick start
 

@@ -43,7 +43,8 @@ pnpm --filter @skill-arena/web add @zama-fhe/sdk
 | Solo match | `createSoloMatch()` (same wallet = both seats) |
 | Seal cell(s) | `sealCells` · `fromExternal` → `allowThis` + `allow(sealer)` |
 | Contact / vision | `openVisionBatch` · `FHE.allow` |
-| Peek mid rows | `peekBattleLine` · cells 24–39 |
+| Peek last move | `peekMoveTrail(matchId, cells)` **payable** `PEEK_FEE` (0.0005 ETH) · allow `from`/`to`/capture |
+| Legacy mid rows | `peekBattleLine` · cells 24–39 (deprecated) |
 | Occupied? | `FHE.ne(cell, 0)` |
 | Move | `applyMove` reseal from/to/capture |
 

@@ -3,6 +3,7 @@ import {
   BOARD,
   CELLS,
   GLIMPSE_COST,
+  PEEK_FEE_WEI,
   idx,
   isCpu,
   isDark,
@@ -13,7 +14,7 @@ import {
   type Winner,
 } from "./rules";
 
-export { GLIMPSE_COST, BATTLE_LINE_ROWS };
+export { GLIMPSE_COST, BATTLE_LINE_ROWS, PEEK_FEE_WEI };
 
 export interface Move {
   readonly from: number;
@@ -170,12 +171,12 @@ export function legalMoves(cells: Uint8Array, side: Side, fromOnly: number | nul
 
 /**
  * Fog view for one seat: your pieces always visible; enemy only if adjacent
- * OR (optional paid Glimpse) on the mid battle-line rows.
+ * OR on paid Peek cells (opponent’s last move trail: from / to / capture).
  */
 export function fogView(
   cells: Uint8Array,
   viewer: Side = "player",
-  peekBattleLine = false,
+  peekCells: readonly number[] | boolean = [],
 ): Uint8Array {
   const view = cells.slice();
   const mine = viewer === "player" ? isPlayer : isCpu;
@@ -194,15 +195,32 @@ export function fogView(
       }
     }
   }
-  const line = new Set<number>(BATTLE_LINE_ROWS);
+  // Legacy: boolean true meant mid battle-line Peek
+  const peekSet = new Set<number>(
+    typeof peekCells === "boolean"
+      ? peekCells
+        ? BATTLE_LINE_ROWS.flatMap((row) => {
+            const out: number[] = [];
+            for (let c = 0; c < BOARD; c++) if (isDark(row, c)) out.push(idx(row, c));
+            return out;
+          })
+        : []
+      : peekCells,
+  );
   for (let i = 0; i < CELLS; i++) {
     if (!theirs(cells[i]! as Cell)) continue;
-    const r = (i / BOARD) | 0;
     if (adj[i]) continue;
-    if (peekBattleLine && line.has(r)) continue; // Glimpse: show battle line
+    if (peekSet.has(i)) continue; // Peek: show enemy on last-move trail
     view[i] = 0; // fog
   }
   return view;
+}
+
+/** Unique cell indexes for a move trail (from, to, optional capture). */
+export function moveTrailCells(move: Move): number[] {
+  const cells = [move.from, move.to];
+  if (move.capture !== null) cells.push(move.capture);
+  return [...new Set(cells)];
 }
 
 /**
@@ -226,6 +244,8 @@ export interface CiphercheckSnapshot {
   readonly mustContinue: number | null;
   readonly peekLeft: Record<Side, number>;
   readonly lastGlimpse: Side | null;
+  readonly peekCells?: Record<Side, number[]>;
+  readonly lastMove?: Record<Side, Move | null>;
 }
 
 export class CiphercheckMatch {
@@ -233,9 +253,13 @@ export class CiphercheckMatch {
   private turn: Side = "player";
   private winner: Winner = null;
   private mustContinue: number | null = null;
-  /** Remaining Glimpse peeks (turns of battle-line vision). */
+  /** Remaining Peek turns (last-move trail vision). */
   private peekLeft: Record<Side, number> = { player: 0, cpu: 0 };
   private lastGlimpse: Side | null = null;
+  /** Cells glowing / revealed while Peek is active. */
+  private peekCells: Record<Side, number[]> = { player: [], cpu: [] };
+  /** Last completed move per side (for Peek trail). */
+  private lastMove: Record<Side, Move | null> = { player: null, cpu: null };
 
   private constructor(cells: Uint8Array) {
     this.cells = cells;
@@ -253,6 +277,15 @@ export class CiphercheckMatch {
     m.mustContinue = snap.mustContinue;
     m.peekLeft = { player: snap.peekLeft.player, cpu: snap.peekLeft.cpu };
     m.lastGlimpse = snap.lastGlimpse;
+    if (snap.peekCells) {
+      m.peekCells = {
+        player: [...(snap.peekCells.player ?? [])],
+        cpu: [...(snap.peekCells.cpu ?? [])],
+      };
+    }
+    if (snap.lastMove) {
+      m.lastMove = { player: snap.lastMove.player ?? null, cpu: snap.lastMove.cpu ?? null };
+    }
     return m;
   }
 
@@ -260,6 +293,9 @@ export class CiphercheckMatch {
     peekLeft: Record<Side, number>;
     lastGlimpse: Side | null;
     glimpseCost: number;
+    peekFeeWei: bigint;
+    peekCells: Record<Side, number[]>;
+    lastMove: Record<Side, Move | null>;
   } {
     return {
       cells: this.cells.slice(),
@@ -269,6 +305,9 @@ export class CiphercheckMatch {
       peekLeft: { ...this.peekLeft },
       lastGlimpse: this.lastGlimpse,
       glimpseCost: GLIMPSE_COST,
+      peekFeeWei: PEEK_FEE_WEI,
+      peekCells: { player: [...this.peekCells.player], cpu: [...this.peekCells.cpu] },
+      lastMove: { player: this.lastMove.player, cpu: this.lastMove.cpu },
     };
   }
 
@@ -280,12 +319,14 @@ export class CiphercheckMatch {
       mustContinue: this.mustContinue,
       peekLeft: { ...this.peekLeft },
       lastGlimpse: this.lastGlimpse,
+      peekCells: { player: [...this.peekCells.player], cpu: [...this.peekCells.cpu] },
+      lastMove: { player: this.lastMove.player, cpu: this.lastMove.cpu },
     };
   }
 
-  /** Board as seen by one seat (fog + optional Glimpse). */
+  /** Board as seen by one seat (fog + optional Peek trail). */
   visibleFor(viewer: Side): Uint8Array {
-    return fogView(this.cells, viewer, this.peekLeft[viewer] > 0);
+    return fogView(this.cells, viewer, this.peekLeft[viewer] > 0 ? this.peekCells[viewer] : []);
   }
 
   /** Guests: bird's-eye — full board, no fog. */
@@ -294,18 +335,23 @@ export class CiphercheckMatch {
   }
 
   /**
-   * Paid spell: stake privacy money → temporary FHE.allow on mid battle-line cells.
-   * Opponent is notified (social / deterrence). Returns true if cast.
+   * Paid Peek: reveal opponent’s last move trail (from / to / capture).
+   * Yellow glow in UI; on-chain encrypted games also pay Sepolia + FHE.allow those cells.
    */
-  castGlimpse(side: Side): { cost: number; notify: string } {
+  castGlimpse(side: Side): { cost: number; notify: string; cells: number[] } {
     if (this.winner) throw new Error("match over");
-    if (this.peekLeft[side] > 0) throw new Error("Glimpse already active");
+    if (this.peekLeft[side] > 0) throw new Error("Peek already active");
+    const other = side === "player" ? "cpu" : "player";
+    const lm = this.lastMove[other];
+    if (!lm) throw new Error("No opponent move to Peek yet — wait for them to move first.");
+    const cells = moveTrailCells(lm);
+    this.peekCells[side] = cells;
     this.peekLeft[side] = 1;
     this.lastGlimpse = side;
-    const other = side === "player" ? "cpu" : "player";
     return {
       cost: GLIMPSE_COST,
-      notify: `${side === "player" ? "Player 1" : "Player 2"} paid to peek at the middle of the board. ${other === "player" ? "Player 1" : "Player 2"} can see that notice.`,
+      cells,
+      notify: `${side === "player" ? "Player 1" : "Player 2"} paid to Peek the last move trail. ${other === "player" ? "Player 1" : "Player 2"} can see that notice.`,
     };
   }
 
@@ -335,6 +381,7 @@ export class CiphercheckMatch {
     if (move.capture !== null) this.cells[move.capture] = 0;
     const landed = promote(piece, move.to);
     this.cells[move.to] = landed;
+    this.lastMove[side] = { from: move.from, to: move.to, capture: move.capture };
 
     if (move.capture !== null) {
       const more = legalMoves(this.cells, side, move.to).filter((m) => m.capture !== null);
@@ -345,8 +392,11 @@ export class CiphercheckMatch {
       }
     }
     this.mustContinue = null;
-    // Glimpse lasts one full turn for the caster, then fog returns
-    if (this.peekLeft[side] > 0) this.peekLeft[side] -= 1;
+    // Peek lasts one full turn for the caster, then trail glow ends
+    if (this.peekLeft[side] > 0) {
+      this.peekLeft[side] -= 1;
+      if (this.peekLeft[side] <= 0) this.peekCells[side] = [];
+    }
     this.turn = side === "player" ? "cpu" : "player";
     this.finishIfNeeded();
   }

@@ -351,7 +351,7 @@ export function getMatchView(
 
   let notify: string | null = null;
   if (match.state.lastGlimpse) {
-    notify = `${match.state.lastGlimpse === "player" ? "P1" : "P2"} paid to peek the battle line.`;
+    notify = `${match.state.lastGlimpse === "player" ? "P1" : "P2"} paid to Peek the last move trail.`;
   }
 
   return {

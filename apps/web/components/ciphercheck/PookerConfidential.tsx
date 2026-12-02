@@ -6,7 +6,6 @@ import { ciphercheck } from "@skill-arena/engine";
 import type { Address } from "viem";
 import { zeroAddress } from "viem";
 import {
-  applyEncryptedMove,
   connectPookerWallet,
   createOnchainMatch,
   createSoloOnchainMatch,
@@ -16,8 +15,9 @@ import {
   joinOnchainMatch,
   markBoardSealed,
   openVisionBatch,
-  peekBattleLine,
+  peekMoveTrail,
   pookerConfigured,
+  queueEncryptedMove,
   readMatch,
   restoreManagedPookerWallet,
   submitSealedBatches,
@@ -115,7 +115,7 @@ export function PookerConfidential() {
     : myTurn
       ? "Your turn — tap a Gold piece, then a glow"
       : vsCpu
-        ? "Waiting — Computer’s turn"
+        ? "Computer’s turn"
         : "Waiting — opponent’s turn";
 
   const refreshPaint = useCallback(
@@ -540,8 +540,11 @@ export function PookerConfidential() {
       if (legal.length === 0) break;
       const mv = legal[0]!;
       m.apply(mv, "cpu");
+      setTick((t) => t + 1);
+      setPainted(Array.from(m.visibleFor("player")));
+      // Never block the board — seal CPU moves in the background when live.
       if (useFhe && chainId !== null && account) {
-        await applyEncryptedMove({
+        queueEncryptedMove({
           account,
           matchId: chainId,
           from: mv.from,
@@ -552,9 +555,9 @@ export function PookerConfidential() {
           pieceCapture: 0,
         });
       }
-      setTick((t) => t + 1);
     }
-    await refreshPaint(m, chainId, useFhe);
+    // Local fog only — decrypt stays for setup / Peek, not every CPU tick.
+    setPainted(Array.from(m.visibleFor("player")));
   };
 
   const onCell = async (i: number) => {
@@ -581,11 +584,12 @@ export function PookerConfidential() {
       const pieceTo = match.state.cells[mv.to]!;
       setTick((t) => t + 1);
       setSelected(null);
+      setPainted(Array.from(match.visibleFor("player")));
       sfx.play(mv.capture !== null ? "clear" : "move");
 
+      // UI moves instantly; encrypt syncs chain in the background (see console).
       if (fheLive && chainMatchId !== null && account) {
-        setLog("Encrypting move…");
-        await applyEncryptedMove({
+        queueEncryptedMove({
           account,
           matchId: chainMatchId,
           from: mv.from,
@@ -595,15 +599,13 @@ export function PookerConfidential() {
           pieceTo: pieceTo || pieceToBefore,
           pieceCapture: 0,
         });
-        setLog(boardPrivate ? "Move locked on-chain · board stays private." : "Move sealed on-chain.");
+        setLog("Move played · encrypt syncing in background.");
       }
 
       if (vsCpu && !match.state.winner && match.state.turn === "cpu") {
-        setLog("Computer thinking…");
+        setLog("Computer moving…");
         await runCpu(match, chainMatchId, fheLive);
         setLog(match.state.winner ? turnText : "Your turn.");
-      } else {
-        await refreshPaint(match, chainMatchId, fheLive);
       }
     } catch (e) {
       setLog(e instanceof Error ? e.message : "Move failed");
@@ -614,20 +616,32 @@ export function PookerConfidential() {
 
   const onPeek = async () => {
     if (busy || state.winner || state.peekLeft.player > 0) return;
-    if (bank < state.glimpseCost) {
+    if (!fheLive && bank < state.glimpseCost) {
       setLog(`Need ${state.glimpseCost} coins to Peek.`);
       return;
     }
     setBusy(true);
     try {
-      const { notify } = match.castGlimpse("player");
-      setBank((b) => b - state.glimpseCost);
+      const { notify, cells } = match.castGlimpse("player");
+      if (!fheLive) setBank((b) => b - state.glimpseCost);
       setTick((t) => t + 1);
+      setPainted(Array.from(match.visibleFor("player")));
       if (fheLive && chainMatchId !== null && account) {
-        await peekBattleLine(account, chainMatchId);
+        setLog("Paying Sepolia Peek fee · opening last-move cells…");
+        await peekMoveTrail(account, chainMatchId, cells, state.peekFeeWei);
+        try {
+          await openVisionBatch(account, chainMatchId, cells);
+        } catch {
+          // peekMoveTrail already allows
+        }
+        const decrypted = await decryptAllowedCells(chainMatchId, cells);
+        setPainted((prev) => {
+          const next = [...(prev ?? Array.from(match.visibleFor("player")))];
+          for (const [i, v] of Object.entries(decrypted)) next[Number(i)] = v;
+          return next;
+        });
       }
-      await refreshPaint(match, chainMatchId, fheLive);
-      setLog(notify || "Peek on — middle rows glow.");
+      setLog(notify || "Peek on — yellow glow on their last move.");
       sfx.play("clear");
     } catch (e) {
       setLog(e instanceof Error ? e.message : "Peek failed");
@@ -728,7 +742,7 @@ export function PookerConfidential() {
                 <strong>Move</strong> — tap your piece, then a glowing square. If you can jump, you must jump. Kings can slide any distance on diagonals.
               </li>
               <li>
-                <strong>Peek</strong> — spend coins to briefly see the middle of the board for one turn. The other side knows you peeked.
+                <strong>Peek</strong> — pay to see their last move trail (yellow glow). Practice uses coins; on-chain uses a little Sepolia. They get told you peeked.
               </li>
               <li>
                 <strong>Play</strong> — vs Computer, open a random table, or invite a friend. When the board locks you will see encrypted · private · ready.
@@ -940,18 +954,32 @@ export function PookerConfidential() {
                 {turnText}
               </div>
               <div className="cc-spell">
-                <strong>Pay to Peek</strong>
+                <strong>Peek last move</strong>
                 <p>
-                  Spend {state.glimpseCost} coins to see the middle for one turn
-                  {fheLive ? " (unlocks on-chain too)" : ""}.
+                  {fheLive
+                    ? "Pay 0.0005 Sepolia ETH to yellow-glow + decrypt their last move trail (from / to / capture)."
+                    : `Spend ${state.glimpseCost} coins to yellow-glow their last move trail for one turn.`}{" "}
+                  They get notified.
                 </p>
                 <button
                   type="button"
                   className="cc-btn cc-btn--spell"
-                  disabled={busy || !!state.winner || state.peekLeft.player > 0 || bank < state.glimpseCost}
+                  disabled={
+                    busy ||
+                    !!state.winner ||
+                    state.peekLeft.player > 0 ||
+                    (!fheLive && bank < state.glimpseCost) ||
+                    !state.lastMove.cpu
+                  }
                   onClick={() => void onPeek()}
                 >
-                  {state.peekLeft.player > 0 ? "Peek is on" : `Peek (−${state.glimpseCost})`}
+                  {state.peekLeft.player > 0
+                    ? "Peek is on"
+                    : !state.lastMove.cpu
+                      ? "Peek (wait for their move)"
+                      : fheLive
+                        ? "Peek (−0.0005 ETH)"
+                        : `Peek (−${state.glimpseCost})`}
                 </button>
               </div>
               <button type="button" className="cc-btn" onClick={backLobby}>
@@ -993,8 +1021,7 @@ export function PookerConfidential() {
                   const dark = ciphercheck.isDark(row, col);
                   const cell = board[i] ?? 0;
                   const peekGlow =
-                    state.peekLeft.player > 0 &&
-                    (ciphercheck.BATTLE_LINE_ROWS as readonly number[]).includes(row);
+                    state.peekLeft.player > 0 && (state.peekCells.player ?? []).includes(i);
                   return (
                     <button
                       key={i}

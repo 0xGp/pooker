@@ -155,3 +155,74 @@ Seeds are never stored; they are recomputed from `SEED_SECRET`.
 | mainnet | **not supported** | constructor and deploy script refuse | n/a |
 
 Run the settler from a scheduler shortly after 00:00 UTC, for example `curl -X POST -H "authorization: Bearer $SETTLE_SECRET" https://host/api/admin/settle`.
+
+---
+
+## 8. Pooker (Season 5) — encrypt, vision, Peek
+
+```mermaid
+flowchart TB
+  subgraph Start["Match start"]
+    W[Wallet connect or system wallet]
+    E[Encrypt all pieces euint8]
+    S[sealCells + markBoardSealed]
+    W --> E --> S
+  end
+
+  subgraph Play["Play UI opens only after seal"]
+    B[Fog board in browser]
+    M[Move: UI instant]
+    BG[Background applyMove encrypt]
+    M --> BG
+    B --> M
+  end
+
+  subgraph Peek["Peek last-move trail"]
+    L[Opponent last from / to / capture]
+    Y[Yellow glow on those cells]
+    P{Mode?}
+    C[Practice: spend coins]
+    ETH[On-chain: pay 0.0005 ETH peekMoveTrail]
+    D[Decrypt only trail cells]
+    L --> P
+    P --> C --> Y --> D
+    P --> ETH --> Y --> D
+  end
+
+  S --> Play
+  Play --> Peek
+```
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Player
+  participant UI as PookerConfidential
+  participant Eng as engine fog + lastMove
+  participant FHE as @zama-fhe/sdk
+  participant C as Pooker.sol
+
+  P->>UI: Choose encrypted table
+  UI->>FHE: encrypt 24 piece codes
+  UI->>C: createSoloMatch / createMatch
+  UI->>C: sealCells + markBoardSealed
+  UI->>UI: Open board private ready
+
+  P->>UI: Move
+  UI->>Eng: apply local
+  UI-->>P: Board updates now
+  UI--)FHE: queueEncryptedMove background
+
+  Note over P,C: After opponent moves
+  P->>UI: Peek
+  UI->>Eng: castGlimpse → trail cells
+  alt Practice
+    UI->>UI: coins − GLIMPSE_COST
+  else On-chain
+    UI->>C: peekMoveTrail value PEEK_FEE
+    UI->>FHE: decrypt trail handles
+  end
+  UI-->>P: Yellow glow + pieces on trail
+```
+
+See also [`FRONTEND.md`](FRONTEND.md) and [`POOKER.md`](POOKER.md).

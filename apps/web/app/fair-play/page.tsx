@@ -17,9 +17,10 @@ export default function FairPlayPage() {
             <h3>The game</h3>
             <p>
               <strong>Pooker</strong> is checkers with hidden pieces. You always see your Gold army. Far
-              Gray pieces stay hidden until you get next to them — or you spend coins to <strong>Peek</strong>{" "}
-              at the middle of the board for one turn (they get told you looked). On-chain, each piece is a
-              locked box; your app only opens the ones you are allowed to see.
+              Gray pieces stay hidden until you get next to them — or you <strong>Peek</strong> their last
+              move trail (yellow glow on from / to / capture). Practice Peeks cost coins; encrypted Peeks
+              cost a little Sepolia ETH. They get told you looked. On-chain, each piece is a locked box; your
+              app only opens the ones you are allowed to see.
             </p>
             <h3>How to win</h3>
             <p>Capture or trap every Gray piece. Forced jumps; kings slide any distance on diagonals.</p>

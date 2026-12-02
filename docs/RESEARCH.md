@@ -379,3 +379,21 @@ The earlier Fastify note is kept as the option that was studied and then dropped
 - `ENABLE_PAID_SUDOKU=false` (hard-coded off in v1).
 
 See `LEGAL_NOTES.md`.
+
+---
+
+## 7. Pooker (Season 5 research note) — what is private
+
+**Problem:** Public checkers on a transparent chain leaks the whole army. Fog-of-war only works if far pieces are **encrypted** (`euint8`) and decrypt is **ACL-gated**.
+
+**Encrypt first:** all occupied cells at match start (typically 24). Reason: explorer / bystanders must not read piece codes.
+
+**Decrypt later (browser only):**
+- Own army + contact-adjacent enemies (free vision).
+- **Peek:** opponent’s last move trail (`from`, `to`, capture) — yellow glow. Not the old mid-board battle line.
+  - Practice: chips (`GLIMPSE_COST`).
+  - On-chain: `peekMoveTrail` payable `PEEK_FEE = 0.0005 ETH` so Peek has a real Sepolia cost; emit `Peeked` so the table can notify.
+
+**Moves:** UI must not wait on encrypt; background reseal keeps the chain honest without stalling play.
+
+Docs: `POOKER.md`, `FRONTEND.md`, architecture diagrams in `ARCHITECTURE.md` §8.

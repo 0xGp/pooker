@@ -50,7 +50,11 @@ Mid-game you need **partial** reveals (adjacent only) and **legal jump proofs** 
 
 ---
 
-## Glimpse spell (paid privacy)
+## Peek spell (paid privacy) — last-move trail
+
+**Current product:** Peek reveals the opponent’s **last move** cells (`from` / `to` / capture) with a **yellow glow**. Practice pays chips; on-chain pays Sepolia `PEEK_FEE` via `peekMoveTrail`. Middle-row “battle line” Peek is deprecated.
+
+## Glimpse spell (legacy name in engine)
 
 Contact fog stays **free** (walk up, see them). Separately you can buy intel:
 
