@@ -26,7 +26,8 @@ import { NO_CAPTURE, POOKER_ABI } from "./pooker-abi";
 export const POOKER_ADDRESS = (process.env.NEXT_PUBLIC_POOKER_ADDRESS || "") as Address | "";
 export { NO_CAPTURE };
 
-const SEAL_CHUNK = 8;
+/** One on-chain seal for the whole army when possible (faster UX). */
+const SEAL_CHUNK = 24;
 const MANAGED_KEY = "pooker.managedKey.v1";
 
 /** Injected (MetaMask) or system-managed private key in this browser. */
@@ -277,36 +278,79 @@ export async function encryptPieces(
   return { handles: [...encryptedValues], inputProof };
 }
 
-/** Seal occupied (and optional empty) cells in chunks. */
+/** Collect occupied cells to seal. */
+export function occupiedSealEntries(cells: Uint8Array | number[]): { cell: number; piece: number }[] {
+  const entries: { cell: number; piece: number }[] = [];
+  for (let i = 0; i < cells.length; i++) {
+    const piece = cells[i]!;
+    if (piece === 0) continue;
+    entries.push({ cell: i, piece });
+  }
+  return entries;
+}
+
+/**
+ * Encrypt the army in the browser (no chain). Call while createSoloMatch runs
+ * so the board is ready to seal the moment the match exists.
+ */
+export async function encryptBoardPayload(
+  account: Address,
+  cells: Uint8Array | number[],
+  onProgress?: (label: string) => void,
+): Promise<{ cells: number[]; handles: Hex[]; inputProof: Hex; total: number }[]> {
+  const entries = occupiedSealEntries(cells);
+  const batches: { cells: number[]; handles: Hex[]; inputProof: Hex; total: number }[] = [];
+  for (let i = 0; i < entries.length; i += SEAL_CHUNK) {
+    const chunk = entries.slice(i, i + SEAL_CHUNK);
+    onProgress?.(`Encrypting ${Math.min(i + chunk.length, entries.length)}/${entries.length} pieces…`);
+    const { handles, inputProof } = await encryptPieces(
+      chunk.map((e) => e.piece),
+      account,
+    );
+    batches.push({
+      cells: chunk.map((e) => e.cell),
+      handles,
+      inputProof,
+      total: entries.length,
+    });
+  }
+  return batches;
+}
+
+/** Push already-encrypted batches on-chain (fast path after parallel encrypt). */
+export async function submitSealedBatches(
+  account: Address,
+  matchId: bigint,
+  batches: { cells: number[]; handles: Hex[]; inputProof: Hex; total: number }[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<void> {
+  let done = 0;
+  const total = batches[0]?.total ?? 0;
+  for (const batch of batches) {
+    await writeAndWait(account, "sealCells", [matchId, batch.cells, batch.handles, batch.inputProof]);
+    done += batch.cells.length;
+    onProgress?.(done, total || done);
+  }
+}
+
+/** Seal occupied cells (encrypt + submit). Prefer encryptBoardPayload + submit for parallel UX. */
 export async function sealBoardCells(
   account: Address,
   matchId: bigint,
   cells: Uint8Array | number[],
   onProgress?: (done: number, total: number) => void,
 ): Promise<void> {
-  const entries: { cell: number; piece: number }[] = [];
-  for (let i = 0; i < cells.length; i++) {
-    const piece = cells[i]!;
-    if (piece === 0) continue; // empty stays implicit fog/empty
-    entries.push({ cell: i, piece });
-  }
-  const total = entries.length;
-  let done = 0;
-  for (let i = 0; i < entries.length; i += SEAL_CHUNK) {
-    const chunk = entries.slice(i, i + SEAL_CHUNK);
-    const { handles, inputProof } = await encryptPieces(
-      chunk.map((e) => e.piece),
-      account,
-    );
-    await writeAndWait(account, "sealCells", [
-      matchId,
-      chunk.map((e) => e.cell),
-      handles,
-      inputProof,
-    ]);
-    done += chunk.length;
-    onProgress?.(done, total);
-  }
+  const batches = await encryptBoardPayload(account, cells, (label) => {
+    const m = /Encrypting (\d+)\/(\d+)/.exec(label);
+    if (m) onProgress?.(Number(m[1]), Number(m[2]));
+  });
+  await submitSealedBatches(account, matchId, batches, onProgress);
+}
+
+/** Warm Zama SDK + wallet so the first lock feels instant. */
+export async function warmPookerFhe(): Promise<void> {
+  if (!pookerConfigured() || typeof window === "undefined") return;
+  await getPookerSdk();
 }
 
 export async function markBoardSealed(account: Address, matchId: bigint): Promise<Hex> {

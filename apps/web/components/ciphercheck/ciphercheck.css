@@ -879,6 +879,45 @@
   }
 }
 
+.cc-modal__cabinet--lock {
+  text-align: center;
+}
+
+.cc-lock-meter {
+  height: 10px;
+  border: 2px solid #1a2430;
+  background: #cfc6b0;
+  overflow: hidden;
+}
+
+.cc-lock-meter__fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1a7a3c, #2f9e55);
+  transition: width 280ms ease;
+}
+
+.cc-lock-meter__label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #3d3830;
+}
+
+.cc-board-placeholder {
+  width: 100%;
+  max-width: 440px;
+  min-height: 280px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #3d5166;
+  background: rgba(255, 255, 255, 0.35);
+  color: var(--cc-soft);
+  font-family: var(--cc-font);
+  font-size: 14px;
+  text-align: center;
+  padding: 24px;
+}
+
 .cc-modal__card {
   width: min(440px, 100%);
   padding: 22px 20px 18px;
