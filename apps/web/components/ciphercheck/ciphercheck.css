@@ -940,6 +940,153 @@
   overflow: auto;
 }
 
+.cc-modal__card--howto {
+  width: min(520px, 100%);
+  max-height: min(92vh, 780px);
+  overflow: auto;
+}
+
+.cc-howto-visual {
+  width: 100%;
+  min-height: 200px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 2px solid #3d5166;
+  overflow: hidden;
+}
+
+.cc-howto-visual.is-peek {
+  border-color: #c98912;
+  animation: cc-peek-pulse 1.8s ease-in-out infinite;
+}
+
+.cc-howto-visual img {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+}
+
+.cc-howto-demo {
+  width: 100%;
+  padding: 28px 16px;
+  display: grid;
+  gap: 12px;
+  place-items: center;
+  text-align: center;
+  background:
+    radial-gradient(80% 60% at 50% 0%, rgba(255, 255, 255, 0.9), transparent 60%),
+    linear-gradient(165deg, #e8f1fc, #c5d8ea);
+}
+
+.cc-howto-demo p {
+  margin: 0;
+  font-family: var(--cc-font);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--cc-ink);
+}
+
+.cc-howto-demo__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.cc-howto-demo__arrow {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--cc-blue-dark);
+}
+
+.cc-howto-demo__target {
+  width: 44px;
+  height: 44px;
+  border: 3px solid #f39a1e;
+  background: rgba(243, 154, 30, 0.25);
+  box-shadow: 0 0 16px rgba(243, 154, 30, 0.55);
+  animation: cc-cell-glow 1.2s ease-in-out infinite;
+}
+
+.cc-howto-demo--move .cc-piece {
+  width: 40px;
+  height: 40px;
+}
+
+.cc-howto-demo--lock {
+  background: linear-gradient(165deg, #1a2a3c, #0d1a28);
+  color: #e8f0f8;
+}
+
+.cc-howto-demo--lock p {
+  color: #e8f0f8;
+}
+
+.cc-howto-demo__locks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  max-width: 200px;
+}
+
+.cc-howto-demo__locks i {
+  width: 28px;
+  height: 28px;
+  border: 2px solid #7a93aa;
+  background:
+    linear-gradient(135deg, transparent 40%, #f2c14e 41%, #f2c14e 59%, transparent 60%),
+    #2a4058;
+  box-shadow: inset 0 0 0 4px #1a2a3c;
+}
+
+.cc-howto-demo--win {
+  background: linear-gradient(165deg, #e4f8ea, #c8ebd4);
+}
+
+.cc-howto-demo--win .cc-piece {
+  width: 52px;
+  height: 52px;
+}
+
+.cc-howto-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.cc-howto-dot {
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #6c7a8c;
+  background: #fff;
+  cursor: pointer;
+}
+
+.cc-howto-dot.is-done {
+  background: #8eb4d8;
+  border-color: var(--cc-blue);
+}
+
+.cc-howto-dot.is-on {
+  background: var(--cc-orange);
+  border-color: #a84c00;
+  transform: scale(1.15);
+}
+
+.cc-howto-nav {
+  display: flex;
+  gap: 8px;
+}
+
+.cc-howto-nav .cc-btn {
+  flex: 1;
+}
+
 .cc-showcase {
   display: grid;
   grid-template-columns: 1fr 1fr;

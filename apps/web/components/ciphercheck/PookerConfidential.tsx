@@ -32,6 +32,44 @@ type Phase = "lobby" | "waiting" | "sealing" | "play";
 type PlayKind = "practice" | "solo" | "open" | "friend";
 type WalletKind = "none" | "injected" | "system";
 
+const HOW_STEPS = [
+  {
+    title: "1 · Your board",
+    body: "You always see Gold. Far Gray stays hidden until you get next to them — empty dark squares may still hide enemies.",
+    img: "/pooker/board.png",
+    alt: "Pooker board with Gold visible and far pieces hidden",
+    visual: "board" as const,
+  },
+  {
+    title: "2 · Move",
+    body: "Tap a Gold piece, then a glowing square. If you can jump, you must. Kings slide any distance on diagonals.",
+    img: null,
+    alt: "",
+    visual: "move" as const,
+  },
+  {
+    title: "3 · Lock",
+    body: "On encrypted tables, every piece locks on-chain before the board opens. When you see private · ready, explorers still cannot dump the army.",
+    img: null,
+    alt: "",
+    visual: "lock" as const,
+  },
+  {
+    title: "4 · Peek",
+    body: "After they move, pay to light their last trail (from / to / capture) in yellow. Practice uses coins; on-chain uses a little Sepolia. They get told you peeked.",
+    img: "/pooker/peek-glow.jpg",
+    alt: "Yellow Peek glow on the last move trail",
+    visual: "peek" as const,
+  },
+  {
+    title: "5 · Win",
+    body: "Capture or trap every Gray piece. Choose vs Computer, a random table, or a friend — same rules.",
+    img: null,
+    alt: "",
+    visual: "win" as const,
+  },
+];
+
 function pieceClass(cell: number): string {
   if (cell === 1) return "cc-piece is-you";
   if (cell === 2) return "cc-piece is-you is-king";
@@ -54,6 +92,7 @@ export function PookerConfidential() {
   const cancelWait = useRef(false);
 
   const [howOpen, setHowOpen] = useState(true);
+  const [howStep, setHowStep] = useState(0);
   const [modesOpen, setModesOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("lobby");
   const [playKind, setPlayKind] = useState<PlayKind>("practice");
@@ -705,7 +744,14 @@ export function PookerConfidential() {
               <span>{fheLive ? "on-chain" : "local"}</span>
             </div>
           </div>
-          <button type="button" className="cc-btn" onClick={() => setHowOpen(true)}>
+          <button
+            type="button"
+            className="cc-btn"
+            onClick={() => {
+              setHowStep(0);
+              setHowOpen(true);
+            }}
+          >
             How to play
           </button>
           <button
@@ -723,71 +769,87 @@ export function PookerConfidential() {
 
       {howOpen && (
         <div className="cc-modal" role="dialog" aria-modal="true" aria-labelledby="cc-how-title">
-          <div className="cc-modal__card cc-modal__card--showcase" onClick={(e) => e.stopPropagation()}>
-            <p className="cc-modal__eyebrow">Welcome to Pooker</p>
-            <h2 id="cc-how-title" className="cc-modal__title">
-              See the hidden board
-            </h2>
-            <p className="cc-modal__lead">
-              Entertainment first: fog checkers where far pieces stay private. On-chain tables lock every piece so explorers cannot dump the army.
+          <div className="cc-modal__card cc-modal__card--howto" onClick={(e) => e.stopPropagation()}>
+            <p className="cc-modal__eyebrow">
+              How to play · step {howStep + 1} of {HOW_STEPS.length}
             </p>
+            <h2 id="cc-how-title" className="cc-modal__title">
+              {HOW_STEPS[howStep]!.title}
+            </h2>
 
-            <div className="cc-showcase">
-              <figure className="cc-showcase__shot">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/pooker/board.png" alt="Pooker board — Gold army visible, far Gray still hidden" />
-                <figcaption>
-                  <strong>Your view</strong>
-                  Gold is yours. Empty dark squares are empty — or still hidden.
-                </figcaption>
-              </figure>
-              <figure className="cc-showcase__shot cc-showcase__shot--peek">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/pooker/peek-glow.jpg" alt="Yellow Peek glow on the opponent last move trail" />
-                <figcaption>
-                  <strong className="cc-showcase__peek-label">Peek · yellow glow</strong>
-                  Pay to light their last move trail (from / to / capture). They get told you looked.
-                </figcaption>
-              </figure>
+            <div
+              className={`cc-howto-visual ${HOW_STEPS[howStep]!.visual === "peek" ? "is-peek" : ""}`}
+              aria-hidden={HOW_STEPS[howStep]!.img ? undefined : true}
+            >
+              {HOW_STEPS[howStep]!.img ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={HOW_STEPS[howStep]!.img!} alt={HOW_STEPS[howStep]!.alt} />
+              ) : HOW_STEPS[howStep]!.visual === "move" ? (
+                <div className="cc-howto-demo cc-howto-demo--move">
+                  <div className="cc-howto-demo__row">
+                    <span className="cc-piece is-you" />
+                    <span className="cc-howto-demo__arrow">→</span>
+                    <span className="cc-howto-demo__target" />
+                  </div>
+                  <p>Tap piece · then glow square</p>
+                </div>
+              ) : HOW_STEPS[howStep]!.visual === "lock" ? (
+                <div className="cc-howto-demo cc-howto-demo--lock">
+                  <div className="cc-howto-demo__locks">
+                    <i /><i /><i /><i /><i /><i />
+                  </div>
+                  <p>Pieces lock · private · ready</p>
+                </div>
+              ) : (
+                <div className="cc-howto-demo cc-howto-demo--win">
+                  <span className="cc-piece is-you is-king" />
+                  <p>Capture or trap every Gray</p>
+                </div>
+              )}
             </div>
 
-            <ul className="cc-showcase__beats">
-              <li>
-                <span className="cc-showcase__dot is-gold" />
-                <span>
-                  <strong>Move</strong> — tap Gold, then a glow square. Jumps forced. Kings fly any diagonal.
-                </span>
-              </li>
-              <li>
-                <span className="cc-showcase__dot is-lock" />
-                <span>
-                  <strong>Lock</strong> — encrypted tables seal pieces before the board opens. Private · ready.
-                </span>
-              </li>
-              <li>
-                <span className="cc-showcase__dot is-peek" />
-                <span>
-                  <strong>Peek</strong> — coins in practice, a little Sepolia on-chain. Yellow trail only — not the whole middle.
-                </span>
-              </li>
-              <li>
-                <span className="cc-showcase__dot is-win" />
-                <span>
-                  <strong>Win</strong> — capture or trap every Gray piece.
-                </span>
-              </li>
-            </ul>
+            <p className="cc-modal__lead">{HOW_STEPS[howStep]!.body}</p>
 
-            <button
-              type="button"
-              className="cc-btn cc-btn--spell"
-              onClick={() => {
-                setHowOpen(false);
-                setModesOpen(true);
-              }}
-            >
-              Got it · choose table
-            </button>
+            <div className="cc-howto-dots" role="tablist" aria-label="How to play steps">
+              {HOW_STEPS.map((step, i) => (
+                <button
+                  key={step.title}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === howStep}
+                  className={`cc-howto-dot ${i === howStep ? "is-on" : ""} ${i < howStep ? "is-done" : ""}`}
+                  onClick={() => setHowStep(i)}
+                />
+              ))}
+            </div>
+
+            <div className="cc-howto-nav">
+              <button
+                type="button"
+                className="cc-btn"
+                disabled={howStep === 0}
+                onClick={() => setHowStep((s) => Math.max(0, s - 1))}
+              >
+                Back
+              </button>
+              {howStep < HOW_STEPS.length - 1 ? (
+                <button type="button" className="cc-btn cc-btn--spell" onClick={() => setHowStep((s) => s + 1)}>
+                  Next
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="cc-btn cc-btn--spell"
+                  onClick={() => {
+                    setHowOpen(false);
+                    setHowStep(0);
+                    setModesOpen(true);
+                  }}
+                >
+                  Got it · choose table
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

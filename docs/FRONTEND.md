@@ -5,7 +5,7 @@ Styles: `ciphercheck.css` · FHE client: `apps/web/lib/pooker-fhe.ts`
 
 ## Landing
 
-1. **Showcase modal** on first load — live board screenshot + Peek yellow-glow art (`/pooker/board.png`, `/pooker/peek-glow.jpg`) with short beats (Move / Lock / Peek / Win).  
+1. **How to play** step carousel (1–5) with a visual each step: board shot → move glow demo → lock boxes → Peek yellow shot → win. Back / Next / Got it · choose table.  
 2. **Choose table** cabinet rises from the bottom — bird’s-eye of modes.  
 3. Wallet: **Connect MetaMask** or **Let system handle wallet** (sponsored Sepolia gas).
 
