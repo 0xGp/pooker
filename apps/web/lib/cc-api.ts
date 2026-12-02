@@ -26,6 +26,8 @@ export type MatchView = {
   cells: number[];
   legalMoves: Array<{ from: number; to: number; capture: number | null }>;
   peekLeft: number;
+  /** Enemy last-move trail cells to yellow-glow (from / to / capture). */
+  peekCells: number[];
   lastGlimpse: "player" | "cpu" | null;
   glimpseCost: number;
   seats: Array<{

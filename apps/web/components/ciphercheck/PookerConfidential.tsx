@@ -1472,6 +1472,9 @@ export function PookerConfidential() {
                       : `🐦 ${guestName ?? "Guest"} watch`
                     : "Empty dark = empty or hidden"}
                 </span>
+                {(liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) && (
+                  <span className="cc-legend__glow">Yellow = their last move cells</span>
+                )}
                 {boardPrivate && <span className="cc-legend__glow">Private · encrypted</span>}
               </div>
               <div
@@ -1486,11 +1489,13 @@ export function PookerConfidential() {
                   const col = i % ciphercheck.BOARD;
                   const dark = ciphercheck.isDark(row, col);
                   const cell = board[i] ?? 0;
-                  const peekGlow =
-                    !watching &&
-                    !liveView &&
-                    state.peekLeft.player > 0 &&
-                    (state.peekCells.player ?? []).includes(i);
+                  const trail =
+                    liveView && liveView.peekLeft > 0
+                      ? liveView.peekCells ?? []
+                      : state.peekLeft.player > 0
+                        ? state.peekCells.player ?? []
+                        : [];
+                  const peekGlow = !watching && trail.includes(i);
                   const placing = Boolean(watching && assembleReveal && assembleReveal.has(i));
                   const waiting = Boolean(watching && assembleReveal && !assembleReveal.has(i));
                   return (

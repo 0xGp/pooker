@@ -685,7 +685,7 @@ export function CiphercheckLive() {
               <span>Gray = P2 / Computer</span>
               <span>Empty dark = empty or hidden</span>
               {view && view.peekLeft > 0 && (
-                <span className="cc-legend__glow">Peek glow on middle rows</span>
+                <span className="cc-legend__glow">Yellow = their last move cells</span>
               )}
             </div>
             <div
@@ -699,9 +699,7 @@ export function CiphercheckLive() {
                 const dark = ciphercheck.isDark(row, col);
                 const cell = view?.cells[i] ?? 0;
                 const peekGlow =
-                  !!view &&
-                  view.peekLeft > 0 &&
-                  (ciphercheck.BATTLE_LINE_ROWS as readonly number[]).includes(row);
+                  !!view && view.peekLeft > 0 && (view.peekCells ?? []).includes(i);
                 return (
                   <button
                     key={i}

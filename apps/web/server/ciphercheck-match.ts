@@ -529,6 +529,7 @@ export function getMatchView(
       cells: number[];
       legalMoves: Move[];
       peekLeft: number;
+      peekCells: number[];
       lastGlimpse: Side | null;
       glimpseCost: number;
       seats: ReturnType<typeof publicSeat>[];
@@ -563,6 +564,9 @@ export function getMatchView(
     notify = `${watchersOnline} guest${watchersOnline === 1 ? "" : "s"} watching bird’s-eye.`;
   }
 
+  const peekLeft = side ? match.state.peekLeft[side] : 0;
+  const peekCells = side && peekLeft > 0 ? [...(match.state.peekCells[side] ?? [])] : [];
+
   return {
     ok: true,
     matchId,
@@ -575,7 +579,8 @@ export function getMatchView(
     moveN: row.move_n,
     cells: viewForSeat(match, seat.role),
     legalMoves: side && row.status === "active" ? match.movesFor(side) : [],
-    peekLeft: side ? match.state.peekLeft[side] : 0,
+    peekLeft,
+    peekCells,
     lastGlimpse: match.state.lastGlimpse,
     glimpseCost: GLIMPSE_COST,
     seats,
