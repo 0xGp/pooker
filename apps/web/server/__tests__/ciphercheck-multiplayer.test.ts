@@ -13,6 +13,7 @@ import {
   listChat,
   postChat,
   queueStake,
+  watchRandomLive,
 } from "../ciphercheck-match";
 import { closeDb, openDb } from "../db";
 
@@ -116,6 +117,8 @@ describe("Ciphercheck multiplayer backend", () => {
     });
     expect(watch.ok).toBe(true);
     if (!watch.ok) return;
+    expect(watch.guestNo).toBe(1);
+    expect(watch.displayName).toBe("Guest #1");
 
     const gView = getMatchView(created.matchId, watch.seatToken);
     expect(gView.ok).toBe(true);
@@ -125,6 +128,9 @@ describe("Ciphercheck multiplayer backend", () => {
     expect(gView.cells.filter((c) => c === 1 || c === 2).length).toBe(12);
     expect(gView.cells.filter((c) => c === 3 || c === 4).length).toBe(12);
     expect(gView.legalMoves).toEqual([]);
+    expect(gView.guestNo).toBe(1);
+    expect(gView.watcherCount).toBe(1);
+    expect(gView.watchersOnline).toBe(1);
 
     const guestTable = postChat({
       matchId: created.matchId,
@@ -163,7 +169,9 @@ describe("Ciphercheck multiplayer backend", () => {
     expect(guestChat.ok).toBe(true);
     if (guestChat.ok) {
       expect(guestChat.messages.some((m) => m.body === "gg gl")).toBe(true);
-      expect(guestChat.messages.some((m) => m.body.includes("nice jump"))).toBe(true);
+      const galleryMsg = guestChat.messages.find((m) => m.body.includes("nice jump"));
+      expect(galleryMsg?.fromSeat).toBe("guest#1");
+      expect(galleryMsg?.fromLabel).toBe("Guest #1");
       expect(guestChat.messages.some((m) => m.body.includes("bluff"))).toBe(false);
     }
 
@@ -173,6 +181,13 @@ describe("Ciphercheck multiplayer backend", () => {
       expect(p2Chat.messages.some((m) => m.body.includes("bluff"))).toBe(true);
       // Players never see gallery / virtual-room chat
       expect(p2Chat.messages.some((m) => m.body.includes("nice jump"))).toBe(false);
+    }
+
+    const p1View = getMatchView(created.matchId, created.seatToken);
+    expect(p1View.ok).toBe(true);
+    if (p1View.ok) {
+      expect(p1View.watcherCount).toBe(1);
+      expect(p1View.watchersOnline).toBeGreaterThanOrEqual(1);
     }
 
     const stake = queueStake({
@@ -234,6 +249,92 @@ describe("Ciphercheck multiplayer backend", () => {
     expect(view.status).toBe("active");
     expect(view.seats.filter((s) => !s.isCpu)).toHaveLength(2);
     expect(typeof view.seatSeed).toBe("number");
+  });
+
+  it("assigns unique Guest #N, reuses identity, and updates bird's-eye board after moves", () => {
+    const host = register("HostLive");
+    const g1 = register("EyeOne");
+    const g2 = register("EyeTwo");
+    const created = createMatch({
+      mode: "cpu",
+      deviceId: host.deviceId,
+      deviceSecret: host.deviceSecret,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const a = joinMatch({
+      matchId: created.matchId,
+      as: "guest",
+      deviceId: g1.deviceId,
+      deviceSecret: g1.deviceSecret,
+    });
+    const b = joinMatch({
+      matchId: created.matchId,
+      as: "guest",
+      deviceId: g2.deviceId,
+      deviceSecret: g2.deviceSecret,
+    });
+    expect(a.ok && a.guestNo === 1 && a.displayName === "Guest #1").toBe(true);
+    expect(b.ok && b.guestNo === 2 && b.displayName === "Guest #2").toBe(true);
+    if (!a.ok || !b.ok) return;
+
+    const rejoin = joinMatch({
+      matchId: created.matchId,
+      as: "guest",
+      deviceId: g1.deviceId,
+      deviceSecret: g1.deviceSecret,
+    });
+    expect(rejoin.ok && rejoin.guestNo === 1 && rejoin.displayName === "Guest #1").toBe(true);
+    if (!rejoin.ok) return;
+
+    postChat({
+      matchId: created.matchId,
+      seatToken: rejoin.seatToken,
+      channel: "gallery",
+      body: "from one",
+    });
+    postChat({
+      matchId: created.matchId,
+      seatToken: b.seatToken,
+      channel: "gallery",
+      body: "from two",
+    });
+    const chat = listChat(created.matchId, b.seatToken);
+    expect(chat.ok).toBe(true);
+    if (chat.ok) {
+      expect(chat.messages.find((m) => m.body === "from one")?.fromLabel).toBe("Guest #1");
+      expect(chat.messages.find((m) => m.body === "from two")?.fromLabel).toBe("Guest #2");
+    }
+
+    const before = getMatchView(created.matchId, rejoin.seatToken);
+    expect(before.ok).toBe(true);
+    if (!before.ok) return;
+    const hostView = getMatchView(created.matchId, created.seatToken);
+    expect(hostView.ok).toBe(true);
+    if (!hostView.ok) return;
+    const mv = hostView.legalMoves[0]!;
+    const moved = applySeatMove({
+      matchId: created.matchId,
+      seatToken: created.seatToken,
+      from: mv.from,
+      to: mv.to,
+      capture: mv.capture,
+    });
+    expect(moved.ok).toBe(true);
+
+    const after = getMatchView(created.matchId, rejoin.seatToken);
+    expect(after.ok).toBe(true);
+    if (!after.ok) return;
+    expect(after.moveN).toBeGreaterThan(before.moveN);
+    expect(after.cells.join(",")).not.toBe(before.cells.join(","));
+
+    const random = watchRandomLive({ deviceId: g2.deviceId, deviceSecret: g2.deviceSecret });
+    expect(random.ok).toBe(true);
+    if (random.ok) {
+      expect(random.guestNo).toBe(2);
+      expect(random.displayName).toBe("Guest #2");
+    }
   });
 
   it("rejects guest moves and peeks", () => {

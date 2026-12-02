@@ -57,16 +57,33 @@ Zama wins when confidential apps are **playable and memorable**. Pooker aims at 
 
 ---
 
-## 4. Encrypt vs decrypt (simple)
+## 4. How a game is played (24 pieces + one input proof)
+
+Opening board is **24 pieces**, all men, on the dark squares of an 8×8 board:
+
+| Army | Count | Rows | Code |
+| --- | --- | --- | --- |
+| Gray (P2 / computer) | **12** | top 3 | `3` man, `4` after king |
+| Gold (you / P1) | **12** | bottom 3 | `1` man, `2` after king |
+| Empty | 40 | middle + light squares | `0` (not sealed) |
+
+Only those **24 occupied cells** go on-chain. `SEAL_CHUNK = 24`, so the whole army is **one** `sdk.encrypt` call:
+
+1. Browser encrypts 24 `euint8` piece codes for this wallet and the Pooker contract.
+2. The SDK returns 24 ciphertext handles **and one `inputProof`** (ZK proof bound to that user + contract).
+3. `sealCells(matchId, cells[24], handles[24], inputProof)` — Solidity `FHE.fromExternal` checks the proof, then `allowThis` + `allow(sealer)`.
+4. `markBoardSealed` — play UI opens only after this. An explorer sees handles, not the 24 codes.
+
+A later move reseals at most three cells (from / to / capture) with **its own** input proof via `applyMove`. Peek does not re-encrypt; it pays `0.0005 ETH` and `FHE.allow`s the last-move trail.
 
 | When | What | Why |
 | --- | --- | --- |
-| Match start | Encrypt all pieces (locked boxes on Sepolia) | World cannot read who sits where |
+| Match start | Encrypt all **24** pieces + one input proof | World cannot read who sits where |
 | Contact / own army | Decrypt allowed cells in **your** browser | You can play |
 | Peek | Decrypt **last-move trail** only; yellow glow | Paid reconnaissance; opponent notified |
 | Moves | UI first; chain sync in background | Fun stays snappy; chain stays private |
 
-Practice mode teaches the same rules without chain. Encrypted tables prove the litmus.
+**Judge path:** How to play (5 steps) → Choose table → vs Computer (encrypt 24, then play) or Practice (same rules, live table). **🐦 Join as guest** bird’s-eyes a live match (both armies) and chats as **Guest #N** in a gallery players never see. Practice teaches the rules; encrypted tables prove the litmus.
 
 ---
 

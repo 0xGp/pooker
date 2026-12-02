@@ -39,8 +39,13 @@ type SeatRow = {
   seat_token: string;
   device_id: string | null;
   is_cpu: number;
+  guest_no: number | null;
+  last_seen_at: string | null;
   joined_at: string;
 };
+
+/** Watcher counts as online if they polled / SSE'd within this window. */
+const WATCHER_ONLINE_MS = 20_000;
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -157,13 +162,49 @@ function publicSeat(s: SeatRow): {
   displayName: string;
   isCpu: boolean;
   deviceId: string | null;
+  guestNo: number | null;
+  online: boolean;
 } {
+  const seen = s.last_seen_at ? Date.parse(s.last_seen_at) : 0;
+  const online = Number.isFinite(seen) && Date.now() - seen <= WATCHER_ONLINE_MS;
   return {
     role: s.role,
     displayName: s.display_name,
     isCpu: s.is_cpu === 1,
     deviceId: s.device_id,
+    guestNo: s.guest_no,
+    online: s.role === "guest" ? online : true,
   };
+}
+
+function touchSeat(seatId: string): void {
+  getDb().prepare("UPDATE cc_seats SET last_seen_at = ? WHERE id = ?").run(nowIso(), seatId);
+}
+
+function nextGuestNo(matchId: string): number {
+  const row = getDb()
+    .prepare(`SELECT COALESCE(MAX(guest_no), 0) AS n FROM cc_seats WHERE match_id = ? AND role = 'guest'`)
+    .get(matchId) as { n: number };
+  return Number(row.n) + 1;
+}
+
+function guestChatTag(guestNo: number): string {
+  return `guest#${guestNo}`;
+}
+
+function chatFromLabel(fromSeat: string, seats: SeatRow[]): string {
+  if (fromSeat === "p1" || fromSeat === "p2") {
+    const hit = seats.find((s) => s.role === fromSeat);
+    return hit?.display_name ?? fromSeat.toUpperCase();
+  }
+  const m = /^guest#(\d+)$/.exec(fromSeat);
+  if (m) {
+    const no = Number(m[1]);
+    const hit = seats.find((s) => s.role === "guest" && s.guest_no === no);
+    return hit?.display_name ?? `Guest #${no}`;
+  }
+  if (fromSeat === "guest") return "Guest";
+  return fromSeat;
 }
 
 function viewForSeat(match: MatchEngine, role: SeatRole): number[] {
@@ -226,17 +267,17 @@ export function createMatch(input: {
   );
 
   db.prepare(
-    `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, joined_at)
-     VALUES (?, ?, 'p1', ?, ?, ?, 0, ?)`,
-  ).run(randomUUID(), matchId, auth.displayName, seatToken, auth.deviceId, ts);
+    `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, guest_no, last_seen_at, joined_at)
+     VALUES (?, ?, 'p1', ?, ?, ?, 0, NULL, ?, ?)`,
+  ).run(randomUUID(), matchId, auth.displayName, seatToken, auth.deviceId, ts, ts);
 
   let devWallet: { address: string; displayName: string } | null = null;
   if (input.mode === "cpu") {
     const dev = ensureDevWallet();
     db.prepare(
-      `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, joined_at)
-       VALUES (?, ?, 'p2', ?, ?, ?, 1, ?)`,
-    ).run(randomUUID(), matchId, dev.displayName, token(), dev.deviceId, ts);
+      `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, guest_no, last_seen_at, joined_at)
+       VALUES (?, ?, 'p2', ?, ?, ?, 1, NULL, ?, ?)`,
+    ).run(randomUUID(), matchId, dev.displayName, token(), dev.deviceId, ts, ts);
     devWallet = { address: dev.address, displayName: dev.displayName };
   }
 
@@ -291,13 +332,13 @@ export function createMatchedPvp(deviceA: string, deviceB: string): {
   ).run(matchId, snap.turn, cellsToB64(snap.cells), seatSeed, ts, ts);
 
   db.prepare(
-    `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, joined_at)
-     VALUES (?, ?, 'p1', ?, ?, ?, 0, ?)`,
-  ).run(randomUUID(), matchId, p1.display_name, t1, p1.id, ts);
+    `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, guest_no, last_seen_at, joined_at)
+     VALUES (?, ?, 'p1', ?, ?, ?, 0, NULL, ?, ?)`,
+  ).run(randomUUID(), matchId, p1.display_name, t1, p1.id, ts, ts);
   db.prepare(
-    `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, joined_at)
-     VALUES (?, ?, 'p2', ?, ?, ?, 0, ?)`,
-  ).run(randomUUID(), matchId, p2.display_name, t2, p2.id, ts);
+    `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, guest_no, last_seen_at, joined_at)
+     VALUES (?, ?, 'p2', ?, ?, ?, 0, NULL, ?, ?)`,
+  ).run(randomUUID(), matchId, p2.display_name, t2, p2.id, ts, ts);
 
   publishCc({ type: "match", matchId, moveN: 0 });
   return {
@@ -310,19 +351,24 @@ export function createMatchedPvp(deviceA: string, deviceB: string): {
   };
 }
 
-/** Live tables guests can bird’s-eye watch (active or lobby with seats). */
+/** Live tables guests can bird’s-eye watch (prefer active play). */
 export function listLiveMatches(limit = 12): Array<{
   matchId: string;
   mode: MatchMode;
   status: MatchStatus;
   moveN: number;
   turn: Side;
+  watcherCount: number;
 }> {
   const rows = getDb()
     .prepare(
-      `SELECT id, mode, status, move_n, turn FROM cc_matches
-       WHERE status IN ('lobby', 'active')
-       ORDER BY updated_at DESC LIMIT ?`,
+      `SELECT m.id, m.mode, m.status, m.move_n, m.turn,
+              (SELECT COUNT(*) FROM cc_seats s WHERE s.match_id = m.id AND s.role = 'guest') AS watchers
+       FROM cc_matches m
+       WHERE m.status IN ('active', 'lobby')
+       ORDER BY CASE m.status WHEN 'active' THEN 0 ELSE 1 END,
+                m.updated_at DESC
+       LIMIT ?`,
     )
     .all(limit) as Array<{
     id: string;
@@ -330,6 +376,7 @@ export function listLiveMatches(limit = 12): Array<{
     status: MatchStatus;
     move_n: number;
     turn: Side;
+    watchers: number;
   }>;
   return rows.map((r) => ({
     matchId: r.id,
@@ -337,6 +384,7 @@ export function listLiveMatches(limit = 12): Array<{
     status: r.status,
     moveN: r.move_n,
     turn: r.turn,
+    watcherCount: Number(r.watchers) || 0,
   }));
 }
 
@@ -345,13 +393,24 @@ export function watchRandomLive(input: {
   deviceId: string;
   deviceSecret: string;
 }):
-  | { ok: true; matchId: string; seatToken: string; role: "guest"; status: MatchStatus }
+  | {
+      ok: true;
+      matchId: string;
+      seatToken: string;
+      role: "guest";
+      status: MatchStatus;
+      guestNo: number;
+      displayName: string;
+    }
   | { ok: false; error: string; status: number } {
-  const live = listLiveMatches(24);
-  if (live.length === 0) {
-    return { ok: false, error: "No live matches right now. Try again soon.", status: 404 };
+  // Prefer actively playing tables (moves or recently updated active).
+  const live = listLiveMatches(32);
+  const active = live.filter((m) => m.status === "active");
+  const pool = active.length > 0 ? active : live;
+  if (pool.length === 0) {
+    return { ok: false, error: "No live matches right now. Start Practice so guests can watch.", status: 404 };
   }
-  const pick = live[Math.floor(Math.random() * live.length)]!;
+  const pick = pool[Math.floor(Math.random() * pool.length)]!;
   const joined = joinMatch({
     matchId: pick.matchId,
     as: "guest",
@@ -365,6 +424,8 @@ export function watchRandomLive(input: {
     seatToken: joined.seatToken,
     role: "guest",
     status: joined.status,
+    guestNo: joined.guestNo ?? 0,
+    displayName: joined.displayName ?? `Guest #${joined.guestNo ?? "?"}`,
   };
 }
 
@@ -374,7 +435,14 @@ export function joinMatch(input: {
   deviceId: string;
   deviceSecret: string;
 }):
-  | { ok: true; seatToken: string; role: SeatRole; status: MatchStatus }
+  | {
+      ok: true;
+      seatToken: string;
+      role: SeatRole;
+      status: MatchStatus;
+      guestNo?: number;
+      displayName?: string;
+    }
   | { ok: false; error: string; status: number } {
   const auth = requireDevice(input.deviceId, input.deviceSecret);
   if (!auth.ok) return auth;
@@ -394,20 +462,54 @@ export function joinMatch(input: {
       .get(input.matchId);
     if (taken) return { ok: false, error: "P2 seat is taken.", status: 409 };
     db.prepare(
-      `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, joined_at)
-       VALUES (?, ?, 'p2', ?, ?, ?, 0, ?)`,
-    ).run(randomUUID(), input.matchId, auth.displayName, seatToken, auth.deviceId, ts);
+      `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, guest_no, last_seen_at, joined_at)
+       VALUES (?, ?, 'p2', ?, ?, ?, 0, NULL, ?, ?)`,
+    ).run(randomUUID(), input.matchId, auth.displayName, seatToken, auth.deviceId, ts, ts);
     db.prepare(`UPDATE cc_matches SET status = 'active', updated_at = ? WHERE id = ?`).run(ts, input.matchId);
     publishCc({ type: "match", matchId: input.matchId, moveN: row.move_n });
-    return { ok: true, seatToken, role: "p2", status: "active" };
+    return { ok: true, seatToken, role: "p2", status: "active", displayName: auth.displayName };
   }
 
+  // Same device rejoining keep their Guest #N identity.
+  const existing = db
+    .prepare(
+      `SELECT * FROM cc_seats WHERE match_id = ? AND role = 'guest' AND device_id = ? ORDER BY joined_at DESC LIMIT 1`,
+    )
+    .get(input.matchId, auth.deviceId) as SeatRow | undefined;
+  if (existing) {
+    const freshToken = token();
+    db.prepare(`UPDATE cc_seats SET seat_token = ?, last_seen_at = ? WHERE id = ?`).run(
+      freshToken,
+      ts,
+      existing.id,
+    );
+    publishCc({ type: "match", matchId: input.matchId, moveN: row.move_n });
+    const guestNo = existing.guest_no;
+    return {
+      ok: true,
+      seatToken: freshToken,
+      role: "guest",
+      status: row.status,
+      displayName: existing.display_name,
+      ...(guestNo != null ? { guestNo } : {}),
+    };
+  }
+
+  const guestNo = nextGuestNo(input.matchId);
+  const displayName = `Guest #${guestNo}`;
   db.prepare(
-    `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, joined_at)
-     VALUES (?, ?, 'guest', ?, ?, ?, 0, ?)`,
-  ).run(randomUUID(), input.matchId, auth.displayName, seatToken, auth.deviceId, ts);
+    `INSERT INTO cc_seats (id, match_id, role, display_name, seat_token, device_id, is_cpu, guest_no, last_seen_at, joined_at)
+     VALUES (?, ?, 'guest', ?, ?, ?, 0, ?, ?, ?)`,
+  ).run(randomUUID(), input.matchId, displayName, seatToken, auth.deviceId, guestNo, ts, ts);
   publishCc({ type: "match", matchId: input.matchId, moveN: row.move_n });
-  return { ok: true, seatToken, role: "guest", status: row.status };
+  return {
+    ok: true,
+    seatToken,
+    role: "guest",
+    status: row.status,
+    guestNo,
+    displayName,
+  };
 }
 
 export function getMatchView(
@@ -432,6 +534,10 @@ export function getMatchView(
       seats: ReturnType<typeof publicSeat>[];
       notify: string | null;
       seatSeed: number | null;
+      guestNo: number | null;
+      displayName: string;
+      watcherCount: number;
+      watchersOnline: number;
     }
   | { ok: false; error: string; status: number } {
   const row = loadMatch(matchId);
@@ -439,15 +545,22 @@ export function getMatchView(
   const seat = findSeatByToken(matchId, seatToken);
   if (!seat) return { ok: false, error: "Invalid seat token.", status: 401 };
 
+  touchSeat(seat.id);
+
   const match = hydrate(row);
   const side = sideFromSeat(seat.role);
-  const seats = (
-    getDb().prepare("SELECT * FROM cc_seats WHERE match_id = ? ORDER BY joined_at ASC").all(matchId) as SeatRow[]
-  ).map(publicSeat);
+  const seatRows = getDb()
+    .prepare("SELECT * FROM cc_seats WHERE match_id = ? ORDER BY joined_at ASC")
+    .all(matchId) as SeatRow[];
+  const seats = seatRows.map(publicSeat);
+  const guests = seats.filter((s) => s.role === "guest");
+  const watchersOnline = guests.filter((s) => s.online).length;
 
   let notify: string | null = null;
   if (match.state.lastGlimpse) {
     notify = `${match.state.lastGlimpse === "player" ? "P1" : "P2"} paid to Peek the last move trail.`;
+  } else if (seat.role !== "guest" && watchersOnline > 0) {
+    notify = `${watchersOnline} guest${watchersOnline === 1 ? "" : "s"} watching bird’s-eye.`;
   }
 
   return {
@@ -468,6 +581,10 @@ export function getMatchView(
     seats,
     notify,
     seatSeed: row.seat_seed,
+    guestNo: seat.guest_no,
+    displayName: seat.display_name,
+    watcherCount: guests.length,
+    watchersOnline,
   };
 }
 
@@ -634,6 +751,12 @@ export function postChat(input: {
     }
   }
 
+  touchSeat(seat.id);
+
+  // Guests post as guest#N so gallery IDs stay unique in SQLite.
+  const fromSeat =
+    seat.role === "guest" && seat.guest_no != null ? guestChatTag(seat.guest_no) : seat.role;
+
   const info = getDb()
     .prepare(
       `INSERT INTO cc_chat (match_id, channel, from_seat, to_seat, body, created_at)
@@ -642,7 +765,7 @@ export function postChat(input: {
     .run(
       input.matchId,
       input.channel,
-      seat.role,
+      fromSeat,
       input.channel === "whisper" ? input.toSeat ?? null : null,
       body,
       nowIso(),
@@ -664,6 +787,7 @@ export function listChat(
         id: number;
         channel: "table" | "whisper" | "gallery";
         fromSeat: string;
+        fromLabel: string;
         toSeat: string | null;
         body: string;
         createdAt: string;
@@ -672,6 +796,12 @@ export function listChat(
   | { ok: false; error: string; status: number } {
   const seat = findSeatByToken(matchId, seatToken);
   if (!seat) return { ok: false, error: "Invalid seat token.", status: 401 };
+
+  touchSeat(seat.id);
+
+  const seatRows = getDb()
+    .prepare("SELECT * FROM cc_seats WHERE match_id = ?")
+    .all(matchId) as SeatRow[];
 
   const rows = getDb()
     .prepare(
@@ -703,6 +833,7 @@ export function listChat(
       id: m.id,
       channel: m.channel,
       fromSeat: m.from_seat,
+      fromLabel: chatFromLabel(m.from_seat, seatRows),
       toSeat: m.to_seat,
       body: m.body,
       createdAt: m.created_at,

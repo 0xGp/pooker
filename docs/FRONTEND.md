@@ -32,10 +32,11 @@ Research narrative (entertainment + Zama): [`RESEARCH.md`](RESEARCH.md).
 
 | Card | Behavior |
 | --- | --- |
-| vs Computer | `createSoloMatch` + seal all pieces |
-| Random table | `createMatch` → wait join → seal |
-| Invite friend | share match # → join → host seals |
-| Practice | local fog only |
+| 🐦 Join as guest | Random live SQLite table · both armies · gallery chat as Guest #N · board cells assemble in |
+| vs Computer | `createSoloMatch` + one `inputProof` seals all **24** pieces |
+| Random table | `createMatch` → wait join → seal 24 |
+| Invite friend | share match # → join → host seals 24 |
+| Practice | Live CPU table (watchable). Same fog rules, no chain |
 
 ## Litmus in the UI
 

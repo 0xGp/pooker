@@ -752,10 +752,8 @@ export function CiphercheckLive() {
                 >
                   <span className="cc-chat__who">
                     {m.channel === "whisper"
-                      ? `${m.fromSeat} → ${m.toSeat} (secret)`
-                      : m.channel === "gallery"
-                        ? `Watcher`
-                        : m.fromSeat}
+                      ? `${m.fromLabel || m.fromSeat} → ${m.toSeat} (secret)`
+                      : m.fromLabel || m.fromSeat}
                   </span>
                   {m.body}
                 </li>

@@ -28,10 +28,14 @@ import {
 import {
   registerDevice,
   loadDevice,
+  createMatch,
+  playMove,
+  peek as peekLive,
   watchRandomLive,
   getView,
   listChat,
   sendChat,
+  openMatchEvents,
   type DeviceSession,
   type MatchView,
   type ChatMessage,
@@ -150,11 +154,20 @@ export function PookerConfidential() {
   const [waitHint, setWaitHint] = useState("");
   const [sealPct, setSealPct] = useState(0);
   const [device, setDevice] = useState<DeviceSession | null>(() => loadDevice());
+  /** Practice/host live SQLite table (watchable by guests). */
+  const [liveMatchId, setLiveMatchId] = useState<string | null>(null);
+  const [liveSeat, setLiveSeat] = useState<string | null>(null);
+  const [liveView, setLiveView] = useState<MatchView | null>(null);
   const [watchMatchId, setWatchMatchId] = useState<string | null>(null);
   const [watchSeat, setWatchSeat] = useState<string | null>(null);
   const [watchView, setWatchView] = useState<MatchView | null>(null);
+  const [guestNo, setGuestNo] = useState<number | null>(null);
+  const [guestName, setGuestName] = useState<string | null>(null);
   const [galleryDraft, setGalleryDraft] = useState("");
   const [galleryChat, setGalleryChat] = useState<ChatMessage[]>([]);
+  /** Bird’s-eye: cells drop in randomly until the board is complete. */
+  const [assembleReveal, setAssembleReveal] = useState<Set<number> | null>(null);
+  const assembleTimer = useRef<number | null>(null);
 
   const state = useMemo(() => {
     void tick;
@@ -167,12 +180,21 @@ export function PookerConfidential() {
   }, [match, tick]);
 
   const watching = playKind === "watch";
-  const board = watching && watchView ? watchView.cells : painted ?? Array.from(fog);
+  const rawWatchBoard = watching && watchView ? watchView.cells : null;
+  const board = (() => {
+    if (watching && rawWatchBoard) {
+      if (!assembleReveal) return rawWatchBoard;
+      return rawWatchBoard.map((c, i) => (assembleReveal.has(i) ? c : 0));
+    }
+    if (liveView && playKind === "practice") return liveView.cells;
+    return painted ?? Array.from(fog);
+  })();
 
   const moves = useMemo(() => {
     void tick;
+    if (liveView && playKind === "practice") return liveView.legalMoves;
     return match.movesFor("player");
-  }, [match, tick]);
+  }, [match, tick, liveView, playKind]);
 
   const targets = useMemo(() => {
     if (selected === null) return new Set<number>();
@@ -182,11 +204,13 @@ export function PookerConfidential() {
   const youCount = board.filter((c) => c === 1 || c === 2).length;
   const seenEnemy = board.filter((c) => c === 3 || c === 4).length;
   const vsCpu = playKind === "practice" || playKind === "solo";
-  const myTurn = !watching && state.turn === "player" && !state.winner;
-  const turnText = state.winner
-    ? state.winner === "player"
+  const liveTurn = liveView?.turn ?? state.turn;
+  const liveWinner = liveView?.winner ?? state.winner;
+  const myTurn = !watching && liveTurn === "player" && !liveWinner;
+  const turnText = liveWinner
+    ? liveWinner === "player"
       ? "You win — every Gray piece is gone"
-      : state.winner === "draw"
+      : liveWinner === "draw"
         ? "Draw"
         : vsCpu
           ? "Computer wins"
@@ -379,24 +403,81 @@ export function PookerConfidential() {
     }
   };
 
-  const startLocal = () => {
+  const clearAssemble = useCallback(() => {
+    if (assembleTimer.current != null) {
+      window.clearInterval(assembleTimer.current);
+      assembleTimer.current = null;
+    }
+    setAssembleReveal(null);
+  }, []);
+
+  /** Shuffle indices and reveal cells one-by-one (board fixing itself together). */
+  const startBirdAssemble = useCallback(() => {
+    clearAssemble();
+    const order = Array.from({ length: ciphercheck.CELLS }, (_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = order[i]!;
+      order[i] = order[j]!;
+      order[j] = tmp;
+    }
+    setAssembleReveal(new Set());
+    let cursor = 0;
+    assembleTimer.current = window.setInterval(() => {
+      cursor += 1 + Math.floor(Math.random() * 3);
+      const slice = order.slice(0, Math.min(cursor, order.length));
+      setAssembleReveal(new Set(slice));
+      if (cursor >= order.length) {
+        clearAssemble();
+        setAssembleReveal(null);
+      }
+    }, 28);
+  }, [clearAssemble]);
+
+  /** Practice = live SQLite CPU match so guests can bird’s-eye watch in real time. */
+  const startLocal = async () => {
     cancelWait.current = true;
-    const m = ciphercheck.CiphercheckMatch.start();
-    setMatch(m);
-    setTick((t) => t + 1);
-    setSelected(null);
-    setChainMatchId(null);
-    setFheLive(false);
-    setBoardPrivate(false);
-    setPlayKind("practice");
-    setWatchMatchId(null);
-    setWatchSeat(null);
-    setWatchView(null);
-    setPainted(Array.from(m.visibleFor("player")));
-    setBank(100);
-    setPhase("play");
-    setLog("Practice game. Far Gray pieces stay hidden until you get close — or Peek.");
-    sfx.play("start");
+    setBusy(true);
+    setModesOpen(false);
+    clearAssemble();
+    try {
+      let d = device ?? loadDevice();
+      if (!d) {
+        d = await registerDevice(`Play${Math.floor(Math.random() * 900 + 100)}`);
+        setDevice(d);
+      }
+      const created = await createMatch(d, "cpu");
+      const view = await getView(created.matchId, created.seatToken);
+      setLiveMatchId(created.matchId);
+      setLiveSeat(created.seatToken);
+      setLiveView(view);
+      setWatchMatchId(null);
+      setWatchSeat(null);
+      setWatchView(null);
+      setGuestNo(null);
+      setGuestName(null);
+      setGalleryChat([]);
+      setMatch(ciphercheck.CiphercheckMatch.start());
+      setTick((t) => t + 1);
+      setSelected(null);
+      setChainMatchId(null);
+      setFheLive(false);
+      setBoardPrivate(false);
+      setPlayKind("practice");
+      setPainted(view.cells);
+      setBank(100);
+      setPhase("play");
+      setLog(
+        "Practice is live — guests can Join as guest and bird’s-eye this table. Far Gray stays hidden until contact or Peek.",
+      );
+      pushToast("Practice table is live for bird’s-eye guests.", "ok");
+      sfx.play("start");
+    } catch (e) {
+      fail(e, "Could not open practice table");
+      setModesOpen(true);
+    } finally {
+      setBusy(false);
+    }
   };
 
   /** Bird’s-eye guest: join a random live SQLite match, see both armies, gallery chat. */
@@ -410,8 +491,13 @@ export function PookerConfidential() {
         setDevice(d);
       }
       const w = await watchRandomLive(d);
+      setLiveMatchId(null);
+      setLiveSeat(null);
+      setLiveView(null);
       setWatchMatchId(w.matchId);
       setWatchSeat(w.seatToken);
+      setGuestNo(w.guestNo);
+      setGuestName(w.displayName);
       setPlayKind("watch");
       setFheLive(false);
       setBoardPrivate(false);
@@ -420,11 +506,14 @@ export function PookerConfidential() {
       const view = await getView(w.matchId, w.seatToken);
       setWatchView(view);
       setPainted(view.cells);
+      startBirdAssemble();
       const chat = await listChat(w.matchId, w.seatToken);
       setGalleryChat(chat.messages);
       setPhase("play");
-      setLog(`Bird’s-eye watch · match ${w.matchId.slice(0, 8)}… Both armies visible. Gallery chat is watchers-only.`);
-      pushToast("Joined as guest — bird’s-eye watch on a live table.", "ok");
+      setLog(
+        `${w.displayName} · bird’s-eye watch · match ${w.matchId.slice(0, 8)}… Both armies visible. Gallery chat is watchers-only.`,
+      );
+      pushToast(`${w.displayName} joined — bird’s-eye assembling…`, "ok");
       sfx.play("start");
     } catch (e) {
       fail(e, "No live match to watch right now");
@@ -434,27 +523,58 @@ export function PookerConfidential() {
     }
   };
 
+  /** Real-time board + gallery for guests (SSE + poll backup). */
   useEffect(() => {
     if (!watching || !watchMatchId || !watchSeat) return;
     let dead = false;
-    const tickWatch = async () => {
+    const sync = async () => {
       try {
         const view = await getView(watchMatchId, watchSeat);
         if (dead) return;
         setWatchView(view);
-        setPainted(view.cells);
         const chat = await listChat(watchMatchId, watchSeat);
         if (!dead) setGalleryChat(chat.messages);
       } catch {
-        // keep last view
+        /* keep last */
       }
     };
-    const id = window.setInterval(() => void tickWatch(), 2200);
+    void sync();
+    const stopEs = openMatchEvents(watchMatchId, watchSeat, () => {
+      void sync();
+    });
+    const id = window.setInterval(() => void sync(), 1400);
     return () => {
       dead = true;
+      stopEs();
       window.clearInterval(id);
     };
   }, [watching, watchMatchId, watchSeat]);
+
+  /** Players see watcher presence while hosting a live practice table. */
+  useEffect(() => {
+    if (watching || !liveMatchId || !liveSeat || phase !== "play") return;
+    let dead = false;
+    const sync = async () => {
+      try {
+        const view = await getView(liveMatchId, liveSeat);
+        if (dead) return;
+        setLiveView(view);
+        setPainted(view.cells);
+      } catch {
+        /* keep */
+      }
+    };
+    void sync();
+    const stopEs = openMatchEvents(liveMatchId, liveSeat, () => {
+      void sync();
+    });
+    const id = window.setInterval(() => void sync(), 1600);
+    return () => {
+      dead = true;
+      stopEs();
+      window.clearInterval(id);
+    };
+  }, [watching, liveMatchId, liveSeat, phase]);
 
   /** Encrypted vs Computer — lock first, then reveal play UI already private. */
   const startSoloEncrypted = async () => {
@@ -702,7 +822,7 @@ export function PookerConfidential() {
   };
 
   const onCell = async (i: number) => {
-    if (!myTurn || busy || state.winner) return;
+    if (!myTurn || busy || liveWinner) return;
     const sideMoves = moves;
     if (selected === null) {
       if (sideMoves.some((m) => m.from === i)) {
@@ -720,6 +840,30 @@ export function PookerConfidential() {
 
     setBusy(true);
     try {
+      // Live practice: server-authoritative so bird’s-eye guests see moves in real time.
+      if (playKind === "practice" && liveMatchId && liveSeat) {
+        const next = await playMove(liveMatchId, liveSeat, mv);
+        setLiveView(next);
+        setPainted(next.cells);
+        setSelected(null);
+        sfx.play(mv.capture !== null ? "clear" : "move");
+        const watchers =
+          next.watchersOnline > 0
+            ? ` · ${next.watchersOnline} guest${next.watchersOnline === 1 ? "" : "s"} watching`
+            : "";
+        setLog(
+          next.winner
+            ? next.winner === "player"
+              ? `You win.${watchers}`
+              : `Computer wins.${watchers}`
+            : next.turn === "player"
+              ? `Your turn.${watchers}`
+              : `Computer’s turn.${watchers}`,
+        );
+        if (next.notify && next.watchersOnline > 0) pushToast(next.notify, "info");
+        return;
+      }
+
       const pieceToBefore = match.state.cells[mv.from]!;
       match.apply(mv, "player");
       const pieceTo = match.state.cells[mv.to]!;
@@ -756,13 +900,28 @@ export function PookerConfidential() {
   };
 
   const onPeek = async () => {
-    if (busy || state.winner || state.peekLeft.player > 0) return;
-    if (!fheLive && bank < state.glimpseCost) {
-      setLog(`Need ${state.glimpseCost} coins to Peek.`);
+    if (busy || liveWinner) return;
+    const peekLeft = liveView?.peekLeft ?? state.peekLeft.player;
+    if (peekLeft > 0) return;
+    const cost = liveView?.glimpseCost ?? state.glimpseCost;
+    if (!fheLive && bank < cost) {
+      setLog(`Need ${cost} coins to Peek.`);
       return;
     }
     setBusy(true);
     try {
+      if (playKind === "practice" && liveMatchId && liveSeat) {
+        const next = await peekLive(liveMatchId, liveSeat);
+        setLiveView(next);
+        setPainted(next.cells);
+        setBank((b) => b - next.cost);
+        const msg = next.peekNotify || "Peek on — yellow glow on their last move.";
+        setLog(msg);
+        pushToast(msg, "ok");
+        sfx.play("clear");
+        return;
+      }
+
       const { notify, cells } = match.castGlimpse("player");
       if (!fheLive) setBank((b) => b - state.glimpseCost);
       setTick((t) => t + 1);
@@ -795,6 +954,7 @@ export function PookerConfidential() {
 
   const backLobby = () => {
     cancelWait.current = true;
+    clearAssemble();
     setPhase("lobby");
     setSelected(null);
     setFheLive(false);
@@ -803,9 +963,14 @@ export function PookerConfidential() {
     setPainted(null);
     setWaitHint("");
     setSealProgress("");
+    setLiveMatchId(null);
+    setLiveSeat(null);
+    setLiveView(null);
     setWatchMatchId(null);
     setWatchSeat(null);
     setWatchView(null);
+    setGuestNo(null);
+    setGuestName(null);
     setGalleryChat([]);
     setModesOpen(true);
     setLog(account ? `Wallet ${shortAddr(account)}. Pick encrypted play or practice.` : "Connect wallet to play on-chain.");
@@ -1088,13 +1253,12 @@ export function PookerConfidential() {
                 className="cc-lock-card cc-lock-card--soft"
                 disabled={busy}
                 onClick={() => {
-                  setModesOpen(false);
-                  startLocal();
+                  void startLocal();
                 }}
               >
-                <span className="cc-lock-card__tag">Local</span>
+                <span className="cc-lock-card__tag">Live</span>
                 <strong>Practice</strong>
-                <span>No chain. Same rules — hidden pieces until contact or Peek.</span>
+                <span>Live table guests can bird’s-eye — hidden pieces until contact or Peek.</span>
               </button>
             </div>
 
@@ -1174,10 +1338,26 @@ export function PookerConfidential() {
             <>
               {watching && (
                 <div className="cc-ready cc-ready--watch" role="status">
-                  <strong>🐦 Bird’s-eye · guest watch</strong>
+                  <strong>
+                    🐦 Bird’s-eye · {guestName ?? (guestNo != null ? `Guest #${guestNo}` : "guest")}
+                  </strong>
                   <p>
                     Live match {watchMatchId ? `${watchMatchId.slice(0, 8)}…` : ""}. You see both armies. No moves /
-                    Peek — chat in the gallery (players never see it).
+                    Peek — chat in the gallery as your Guest # (players never see it).
+                  </p>
+                </div>
+              )}
+              {!watching && liveView && (liveView.watchersOnline > 0 || liveView.watcherCount > 0) && (
+                <div className="cc-ready cc-ready--watch" role="status">
+                  <strong>
+                    🐦 {liveView.watchersOnline} online · {liveView.watcherCount} guest
+                    {liveView.watcherCount === 1 ? "" : "s"}
+                  </strong>
+                  <p>
+                    {liveView.seats
+                      .filter((s) => s.role === "guest")
+                      .map((s) => `${s.displayName}${s.online ? "" : " (idle)"}`)
+                      .join(" · ") || "Bird’s-eye gallery is open."}
                   </p>
                 </div>
               )}
@@ -1190,7 +1370,7 @@ export function PookerConfidential() {
                 </div>
               )}
               <div
-                className={`cc-turn is-${watching ? "watch" : myTurn ? "you" : state.winner ? "over" : "wait"}`}
+                className={`cc-turn is-${watching ? "watch" : myTurn ? "you" : liveWinner ? "over" : "wait"}`}
                 role="status"
               >
                 {turnText}
@@ -1201,7 +1381,7 @@ export function PookerConfidential() {
                   <p>
                     {fheLive
                       ? "Pay 0.0005 Sepolia ETH to yellow-glow + decrypt their last move trail (from / to / capture)."
-                      : `Spend ${state.glimpseCost} coins to yellow-glow their last move trail for one turn.`}{" "}
+                      : `Spend ${liveView?.glimpseCost ?? state.glimpseCost} coins to yellow-glow their last move trail for one turn.`}{" "}
                     They get notified.
                   </p>
                   <button
@@ -1209,32 +1389,32 @@ export function PookerConfidential() {
                     className="cc-btn cc-btn--spell"
                     disabled={
                       busy ||
-                      !!state.winner ||
-                      state.peekLeft.player > 0 ||
-                      (!fheLive && bank < state.glimpseCost) ||
-                      !state.lastMove.cpu
+                      !!liveWinner ||
+                      (liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) ||
+                      (!fheLive && bank < (liveView?.glimpseCost ?? state.glimpseCost)) ||
+                      (liveView ? liveView.moveN < 1 : !state.lastMove.cpu)
                     }
                     onClick={() => void onPeek()}
                   >
-                    {state.peekLeft.player > 0
+                    {(liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0)
                       ? "Peek is on"
-                      : !state.lastMove.cpu
+                      : (liveView ? liveView.moveN < 1 : !state.lastMove.cpu)
                         ? "Peek (wait for their move)"
                         : fheLive
                           ? "Peek (−0.0005 ETH)"
-                          : `Peek (−${state.glimpseCost})`}
+                          : `Peek (−${liveView?.glimpseCost ?? state.glimpseCost})`}
                   </button>
                 </div>
               )}
               {watching && (
                 <div className="cc-spell">
-                  <strong>Gallery room</strong>
-                  <p>Watchers only — players never see this chat.</p>
+                  <strong>Gallery room · {guestName ?? "Guest"}</strong>
+                  <p>Watchers only — each guest has a unique # saved in SQLite. Players never see this chat.</p>
                   <ul className="cc-chat__list cc-chat__list--compact">
                     {galleryChat.length === 0 && <li className="cc-chat__msg is-sys">Say hi from the stands…</li>}
-                    {galleryChat.slice(-8).map((m) => (
+                    {galleryChat.slice(-10).map((m) => (
                       <li key={m.id} className="cc-chat__msg is-gallery">
-                        <span className="cc-chat__who">Watcher</span>
+                        <span className="cc-chat__who">{m.fromLabel || m.fromSeat}</span>
                         {m.body}
                       </li>
                     ))}
@@ -1247,7 +1427,7 @@ export function PookerConfidential() {
                       onKeyDown={(e) => {
                         if (e.key === "Enter") void sendGallery();
                       }}
-                      placeholder="Gallery chat…"
+                      placeholder={`${guestName ?? "Guest"} says…`}
                       aria-label="Gallery chat"
                     />
                     <button type="button" className="cc-btn cc-btn--spell" onClick={() => void sendGallery()}>
@@ -1274,18 +1454,30 @@ export function PookerConfidential() {
               <p>Board opens encrypted and ready.</p>
             </div>
           ) : (
-            <div className={`cc-board-wrap ${state.peekLeft.player > 0 ? "is-peeking" : ""} ${boardPrivate ? "is-private" : ""}`}>
-              <div className={`cc-turn cc-turn--board is-${myTurn ? "you" : state.winner ? "over" : "wait"}`}>
+            <div
+              className={`cc-board-wrap ${
+                (liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) ? "is-peeking" : ""
+              } ${boardPrivate ? "is-private" : ""} ${watching && assembleReveal ? "is-assembling" : ""}`}
+            >
+              <div className={`cc-turn cc-turn--board is-${watching ? "watch" : myTurn ? "you" : liveWinner ? "over" : "wait"}`}>
                 {turnText}
               </div>
               <div className="cc-legend">
                 <span>{watching ? "Gold = P1" : "Gold = you"}</span>
                 <span>{watching ? "Gray = P2 (full bird’s-eye)" : "Gray = enemy (only when visible)"}</span>
-                <span>{watching ? "🐦 Guest watch" : "Empty dark = empty or hidden"}</span>
+                <span>
+                  {watching
+                    ? assembleReveal
+                      ? "🐦 Board assembling…"
+                      : `🐦 ${guestName ?? "Guest"} watch`
+                    : "Empty dark = empty or hidden"}
+                </span>
                 {boardPrivate && <span className="cc-legend__glow">Private · encrypted</span>}
               </div>
               <div
-                className={`cc-board ${state.peekLeft.player > 0 ? "is-peeking" : ""} ${boardPrivate ? "is-private" : ""}`}
+                className={`cc-board ${
+                  (liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) ? "is-peeking" : ""
+                } ${boardPrivate ? "is-private" : ""} ${watching && assembleReveal ? "is-assembling" : ""}`}
                 role="grid"
                 aria-label="Checkers board"
               >
@@ -1295,7 +1487,12 @@ export function PookerConfidential() {
                   const dark = ciphercheck.isDark(row, col);
                   const cell = board[i] ?? 0;
                   const peekGlow =
-                    state.peekLeft.player > 0 && (state.peekCells.player ?? []).includes(i);
+                    !watching &&
+                    !liveView &&
+                    state.peekLeft.player > 0 &&
+                    (state.peekCells.player ?? []).includes(i);
+                  const placing = Boolean(watching && assembleReveal && assembleReveal.has(i));
+                  const waiting = Boolean(watching && assembleReveal && !assembleReveal.has(i));
                   return (
                     <button
                       key={i}
@@ -1306,10 +1503,12 @@ export function PookerConfidential() {
                         selected === i ? "is-sel" : "",
                         targets.has(i) ? "is-target" : "",
                         peekGlow ? "is-peek" : "",
+                        placing ? "is-placing" : "",
+                        waiting ? "is-waiting-place" : "",
                       ]
                         .filter(Boolean)
                         .join(" ")}
-                      disabled={!dark || busy || !!state.winner || !myTurn}
+                      disabled={watching || !dark || busy || !!liveWinner || !myTurn}
                       onClick={() => void onCell(i)}
                       aria-label={`Square ${row + 1},${col + 1}`}
                     >

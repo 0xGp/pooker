@@ -19,7 +19,7 @@
 
 ## How FHE is used (intent → ship)
 
-1. **Seal** — each cell’s piece code is `euint8` (`FHE.fromExternal`). Nobody decrypts the far army by default.  
+1. **Seal** — **24** opening pieces (12 Gold + 12 Gray) as `euint8`. One `sdk.encrypt` returns 24 handles + **one `inputProof`**. `sealCells` → `FHE.fromExternal`. Nobody decrypts the far army by default.  
 2. **Vision** — after contact, `FHE.allow(cell, seat)` so only that player’s Relayer can user-decrypt.  
 3. **Peek** — pay to allow decrypt on the **opponent’s last move trail** (`from` / `to` / capture). Cells glow yellow. Opponent is notified. Practice uses chips; encrypted games pay `PEEK_FEE` (0.0005 ETH) via `peekMoveTrail`.  
 4. **Move update** — UI moves instantly; chain reseal can sync in the background.

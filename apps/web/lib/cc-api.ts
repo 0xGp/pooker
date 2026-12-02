@@ -28,15 +28,27 @@ export type MatchView = {
   peekLeft: number;
   lastGlimpse: "player" | "cpu" | null;
   glimpseCost: number;
-  seats: Array<{ role: string; displayName: string; isCpu: boolean; deviceId: string | null }>;
+  seats: Array<{
+    role: string;
+    displayName: string;
+    isCpu: boolean;
+    deviceId: string | null;
+    guestNo: number | null;
+    online: boolean;
+  }>;
   notify: string | null;
   seatSeed: number | null;
+  guestNo: number | null;
+  displayName: string;
+  watcherCount: number;
+  watchersOnline: number;
 };
 
 export type ChatMessage = {
   id: number;
   channel: "table" | "whisper" | "gallery";
   fromSeat: string;
+  fromLabel: string;
   toSeat: string | null;
   body: string;
   createdAt: string;
@@ -147,7 +159,14 @@ export async function listLiveMatches(): Promise<{
 /** Join a random live table as guest — bird’s-eye both armies + gallery chat. */
 export async function watchRandomLive(
   device: DeviceSession,
-): Promise<{ matchId: string; seatToken: string; role: string; status: string }> {
+): Promise<{
+  matchId: string;
+  seatToken: string;
+  role: string;
+  status: string;
+  guestNo: number;
+  displayName: string;
+}> {
   return read(
     await fetch("/api/ciphercheck/live", {
       method: "POST",
@@ -155,6 +174,24 @@ export async function watchRandomLive(
       body: JSON.stringify({ action: "watch" }),
     }),
   );
+}
+
+/** Live SSE pulses for match + chat (fallback: poll getView). */
+export function openMatchEvents(
+  matchId: string,
+  seatToken: string,
+  onEvent: (data: { type: string; matchId?: string; moveN?: number; messageId?: number }) => void,
+): () => void {
+  const url = `/api/ciphercheck/matches/${matchId}/events?seatToken=${encodeURIComponent(seatToken)}`;
+  const es = new EventSource(url);
+  es.onmessage = (ev) => {
+    try {
+      onEvent(JSON.parse(ev.data) as { type: string; matchId?: string; moveN?: number; messageId?: number });
+    } catch {
+      /* ignore malformed */
+    }
+  };
+  return () => es.close();
 }
 
 export async function getView(matchId: string, seatToken: string): Promise<MatchView> {

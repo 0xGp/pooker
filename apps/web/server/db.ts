@@ -114,6 +114,8 @@ function ensureCiphercheckTables(db: DatabaseSync): void {
       seat_token TEXT NOT NULL UNIQUE,
       device_id TEXT REFERENCES cc_devices (id),
       is_cpu INTEGER NOT NULL DEFAULT 0,
+      guest_no INTEGER,
+      last_seen_at TEXT,
       joined_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS cc_seats_match ON cc_seats (match_id, role);
@@ -171,6 +173,23 @@ function ensureCiphercheckTables(db: DatabaseSync): void {
   ensureSeatDeviceColumn(db);
   ensureMatchSeatSeed(db);
   ensureGalleryChatChannel(db);
+  ensureGuestSeatColumns(db);
+}
+
+/** Unique gallery ID (Guest #N) + presence heartbeat for bird’s-eye watchers. */
+function ensureGuestSeatColumns(db: DatabaseSync): void {
+  const cols = db.prepare("PRAGMA table_info(cc_seats)").all() as Array<{ name?: string }>;
+  const names = cols.map((c) => c.name ?? "");
+  if (!names.includes("guest_no")) {
+    db.exec("ALTER TABLE cc_seats ADD COLUMN guest_no INTEGER");
+  }
+  if (!names.includes("last_seen_at")) {
+    db.exec("ALTER TABLE cc_seats ADD COLUMN last_seen_at TEXT");
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS cc_seats_guest_no
+      ON cc_seats (match_id, guest_no) WHERE guest_no IS NOT NULL
+  `);
 }
 
 /** Allow guest-only gallery chat (players never see this channel). */
