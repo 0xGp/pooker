@@ -30,3 +30,6 @@ apps/web/data/
 .venv-howto/
 .vercel
 .env*
+
+.tmp-video-venv/
+docs/assets/howto/demo3m/
