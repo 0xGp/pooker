@@ -34,12 +34,29 @@ Season 5 asks for games that **couldn’t exist** if state were fully public —
 
 ## What you play
 
-1. Open the app → **How to play** (5 visual steps) → **Choose table**.
-2. Connect MetaMask **or** let the system create a sponsored wallet.
-3. **Encrypted** tables (vs Computer / random / friend): the board **seals before** the play UI opens.
-4. Tap **Gold** → glowing square. Jumps forced. Kings fly any diagonal.
-5. Far **Gray** stays hidden until contact — or **Peek** their last move trail (yellow glow; they get notified).
-6. Optional **🐦 Guest**: bird’s-eye an **active** Computer or filled PvP table. If none are live → board assembles, then **No games are available**.
+1. Open the app → **How to play** (5 visual steps).  
+2. Table cabinet opens on **1 · Wallet** (MetaMask vs system — signing explained), then **2 · Choose table**.  
+3. **Encrypted** tables (vs Computer / random / friend): the board **seals before** the play UI opens.  
+4. Tap **Gold** → glowing square. Jumps forced. Kings fly any diagonal. Turn banner sits **on top of the board** and highlights when it’s your turn.  
+5. Far **Gray** stays hidden until contact — or **Peek** their last move trail (yellow glow; they get notified).  
+6. Right panel **Captures**: Gray pieces you take and Gold pieces the opponent takes.  
+7. Optional **🐦 Guest**: bird’s-eye an **active** Computer or filled PvP table. If none are live → board assembles, then **No games are available**.  
+8. Random **Audius** bed music while you play (Music on/off · Now playing strip).
+
+---
+
+## Product features (UX)
+
+| Feature | What judges / players see |
+| --- | --- |
+| Cabinet tabs | Wallet first (sign vs background encrypt copy) → Choose table |
+| System wallet | Encrypt / decrypt in background — play stays smooth; Peek still one fee tx |
+| MetaMask | Multiple FHE signatures called out up front (seal, allow, Peek) |
+| Turn banner | Attached to the top of the board; pulsing green **Your turn** |
+| Captures tray | Right pane shows taken Gray / taken Gold piece chips |
+| Guest watch | Active cpu/pvp only · assemble anim · empty-state overlay |
+| Gallery chat | Guest #N · realtime · players never see it |
+| Bed music | [Audius](https://docs.audius.co/api/) trending genres shuffled in-match (`lib/pooker-music.ts`) |
 
 | How to play | Peek (yellow trail) |
 | --- | --- |
@@ -147,10 +164,11 @@ flowchart TB
 
 | Layer | Path | Role |
 | --- | --- | --- |
-| **Frontend** | `apps/web/components/ciphercheck/` | Modes, fog board, Peek UX, guest assemble + empty state |
+| **Frontend** | `apps/web/components/ciphercheck/` | Cabinet tabs, fog board, Peek, captures, guest assemble |
 | **FHE client** | `apps/web/lib/pooker-fhe.ts` | Encrypt, seal, Peek fee, decrypt allowed cells |
+| **Music** | `apps/web/lib/pooker-music.ts` | Random Audius streams while playing |
 | **Engine** | `packages/engine` | Local draughts rules, fog, last-move Peek cells |
-| **Backend** | `apps/web/server/` | Practice/PvP matches, Guest #N, gallery chat, active watch pool |
+| **Backend** | `apps/web/server/` | Practice/PvP, Guest #N, gallery, active watch, capture counts |
 | **Contract** | `fhe/contracts/Pooker.sol` | `euint8` board, ACL vision, payable Peek |
 | **Docs** | `docs/` | Judge narrative, diagrams, submission pack |
 
@@ -224,7 +242,8 @@ FHE contract notes: [`fhe/README.md`](fhe/README.md)
 apps/web/                 Next.js UI + API routes + SQLite server
   components/ciphercheck/ PookerConfidential · styles
   lib/pooker-fhe.ts       Zama SDK encrypt / decrypt / Peek
-  server/                 Matches, guests, gallery, SSE
+  lib/pooker-music.ts     Audius random bed music
+  server/                 Matches, guests, gallery, SSE, caps
 packages/engine/          Fog draughts rules
 fhe/contracts/Pooker.sol  Sepolia FHEVM board
 docs/                     Judge docs + assets

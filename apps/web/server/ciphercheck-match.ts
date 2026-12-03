@@ -562,6 +562,8 @@ export function getMatchView(
       displayName: string;
       watcherCount: number;
       watchersOnline: number;
+      capsGold: number;
+      capsGray: number;
     }
   | { ok: false; error: string; status: number } {
   const row = loadMatch(matchId);
@@ -590,6 +592,13 @@ export function getMatchView(
   const peekLeft = side ? match.state.peekLeft[side] : 0;
   const peekCells = side && peekLeft > 0 ? [...(match.state.peekCells[side] ?? [])] : [];
 
+  // Captures from the full board (not fog) so the right tray stays accurate for players.
+  const full = match.state.cells;
+  const goldLeft = full.filter((c) => c === 1 || c === 2).length;
+  const grayLeft = full.filter((c) => c === 3 || c === 4).length;
+  const capsGold = Math.max(0, 12 - goldLeft);
+  const capsGray = Math.max(0, 12 - grayLeft);
+
   return {
     ok: true,
     matchId,
@@ -613,6 +622,8 @@ export function getMatchView(
     displayName: seat.display_name,
     watcherCount: guests.length,
     watchersOnline,
+    capsGold,
+    capsGray,
   };
 }
 

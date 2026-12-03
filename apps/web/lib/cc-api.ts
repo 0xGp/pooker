@@ -44,6 +44,10 @@ export type MatchView = {
   displayName: string;
   watcherCount: number;
   watchersOnline: number;
+  /** Gold pieces removed from the board (taken by Gray). */
+  capsGold: number;
+  /** Gray pieces removed from the board (taken by Gold). */
+  capsGray: number;
 };
 
 export type ChatMessage = {

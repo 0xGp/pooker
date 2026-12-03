@@ -41,6 +41,7 @@ import {
   type ChatMessage,
 } from "../../lib/cc-api";
 import { humanError } from "../../lib/human-error";
+import { PookerMusic, type PookerTrackInfo } from "../../lib/pooker-music";
 import { useSound } from "../SoundProvider";
 
 type ToastKind = "info" | "ok" | "warn" | "err";
@@ -104,14 +105,32 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+const ARMY = 12;
+
+/** Captured pieces from a full (unfogged) board: goldCaps = taken by Gray, grayCaps = taken by Gold. */
+function capsFromCells(cells: number[]): { goldCaps: number; grayCaps: number } {
+  const goldLeft = cells.filter((c) => c === 1 || c === 2).length;
+  const grayLeft = cells.filter((c) => c === 3 || c === 4).length;
+  return {
+    goldCaps: Math.max(0, ARMY - goldLeft),
+    grayCaps: Math.max(0, ARMY - grayLeft),
+  };
+}
+
 export function PookerConfidential() {
   const { muted, toggleMuted, sfx } = useSound();
   const chainReady = pookerConfigured();
   const cancelWait = useRef(false);
+  const musicRef = useRef<PookerMusic | null>(null);
+  if (!musicRef.current) musicRef.current = new PookerMusic();
 
   const [howOpen, setHowOpen] = useState(true);
   const [howStep, setHowStep] = useState(0);
   const [modesOpen, setModesOpen] = useState(false);
+  /** Cabinet tabs: wallet first, then choose table. */
+  const [modesTab, setModesTab] = useState<"wallet" | "table">("wallet");
+  const [musicOn, setMusicOn] = useState(true);
+  const [nowPlaying, setNowPlaying] = useState<PookerTrackInfo | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
   const [phase, setPhase] = useState<Phase>("lobby");
@@ -135,6 +154,11 @@ export function PookerConfidential() {
   const [playKind, setPlayKind] = useState<PlayKind>("practice");
   const [account, setAccount] = useState<Address | null>(null);
   const [walletKind, setWalletKind] = useState<WalletKind>("none");
+
+  const openModes = useCallback((tab?: "wallet" | "table") => {
+    setModesTab(tab ?? (account ? "table" : "wallet"));
+    setModesOpen(true);
+  }, [account]);
   const [match, setMatch] = useState(() => ciphercheck.CiphercheckMatch.start());
   const [tick, setTick] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
@@ -211,6 +235,16 @@ export function PookerConfidential() {
   const liveTurn = liveView?.turn ?? state.turn;
   const liveWinner = liveView?.winner ?? state.winner;
   const myTurn = !watching && liveTurn === "player" && !liveWinner;
+  /** Right tray: Gold caps = Gray ate them; Gray caps = Gold ate them. */
+  const { goldCaps, grayCaps } = (() => {
+    if (watching && watchView) {
+      return { goldCaps: watchView.capsGold ?? 0, grayCaps: watchView.capsGray ?? 0 };
+    }
+    if (liveView && (playKind === "practice" || playKind === "watch")) {
+      return { goldCaps: liveView.capsGold ?? 0, grayCaps: liveView.capsGray ?? 0 };
+    }
+    return capsFromCells(match.state.cells);
+  })();
   const turnText = liveWinner
     ? liveWinner === "player"
       ? "You win — every Gray piece is gone"
@@ -334,6 +368,29 @@ export function PookerConfidential() {
     }
   }, []);
 
+  useEffect(() => {
+    const music = musicRef.current!;
+    music.setHandlers({
+      onTrack: setNowPlaying,
+      onError: (msg) => pushToast(msg, "warn"),
+    });
+    return () => music.stop();
+  }, [pushToast]);
+
+  useEffect(() => {
+    musicRef.current?.setMuted(muted || !musicOn);
+  }, [muted, musicOn]);
+
+  useEffect(() => {
+    const music = musicRef.current!;
+    if (phase === "play" && musicOn && !muted) {
+      sfx.unlock();
+      void music.start();
+    } else {
+      music.stop();
+    }
+  }, [phase, musicOn, muted, sfx]);
+
   const onConnect = async () => {
     setBusy(true);
     try {
@@ -341,6 +398,11 @@ export function PookerConfidential() {
       setAccount(addr);
       setWalletKind("injected");
       setLog(`Wallet ${shortAddr(addr)} · MetaMask · Sepolia. Choose a table.`);
+      pushToast(
+        "MetaMask: expect several signatures — encrypting the board, decrypting allowed cells, and again when you Peek.",
+        "warn",
+      );
+      if (modesOpen) setModesTab("table");
       void warmPookerFhe();
       sfx.play("start");
     } catch (e) {
@@ -374,7 +436,11 @@ export function PookerConfidential() {
           ? `System wallet ${shortAddr(addr)} ready with gas · ${balance} ETH. Choose a table.`
           : `System wallet ${shortAddr(addr)} ready · ${balance ?? "balance ok"}. Choose a table.`;
         setLog(msg);
-        pushToast(msg, "ok");
+        pushToast(
+          "System wallet: encryption / decrypt run in the background so play isn’t interrupted. On-chain Peek still sends one fee tx.",
+          "ok",
+        );
+        if (modesOpen) setModesTab("table");
       } catch (gasErr) {
         fail(gasErr, "Wallet ready, but gas top-up failed.");
       }
@@ -1096,6 +1162,18 @@ export function PookerConfidential() {
           <button
             type="button"
             className="cc-btn"
+            disabled={muted}
+            title={muted ? "Unmute SFX first" : musicOn ? "Music on (Audius)" : "Music off"}
+            onClick={() => {
+              sfx.unlock();
+              setMusicOn((on) => !on);
+            }}
+          >
+            {musicOn && !muted ? "Music on" : "Music off"}
+          </button>
+          <button
+            type="button"
+            className="cc-btn"
             onClick={() => {
               toggleMuted();
               sfx.unlock();
@@ -1105,6 +1183,11 @@ export function PookerConfidential() {
           </button>
         </div>
       </header>
+      {phase === "play" && nowPlaying && musicOn && !muted && (
+        <p className="cc-now-playing" role="status">
+          Now playing · {nowPlaying.title} — {nowPlaying.artist}
+        </p>
+      )}
 
       {howOpen && (
         <div className="cc-modal" role="dialog" aria-modal="true" aria-labelledby="cc-how-title">
@@ -1181,10 +1264,10 @@ export function PookerConfidential() {
                   onClick={() => {
                     setHowOpen(false);
                     setHowStep(0);
-                    setModesOpen(true);
+                    openModes("wallet");
                   }}
                 >
-                  Got it · choose table
+                  Got it · set up wallet
                 </button>
               )}
             </div>
@@ -1232,119 +1315,205 @@ export function PookerConfidential() {
         <div className="cc-modal cc-modal--rise" role="dialog" aria-modal="true" aria-labelledby="cc-modes-title">
           <div className="cc-modal__cabinet" onClick={(e) => e.stopPropagation()}>
             <div className="cc-modal__cabinet-bar" aria-hidden="true" />
-            <p className="cc-modal__eyebrow">Pick a table</p>
+            <p className="cc-modal__eyebrow">Table cabinet</p>
             <h2 id="cc-modes-title" className="cc-modal__title">
-              How do you want to play?
+              {modesTab === "wallet" ? "Set up how you sign" : "How do you want to play?"}
             </h2>
-            <p className="cc-modal__lead">
-              Encrypted tables lock every piece before the board opens. Or join as a guest and bird’s-eye a live match.
-            </p>
 
-            <div className="cc-lock-grid cc-lock-grid--bird" role="group" aria-label="Play modes">
+            <div className="cc-cabinet-tabs" role="tablist" aria-label="Setup and table">
               <button
                 type="button"
-                className="cc-lock-card cc-lock-card--watch"
-                disabled={busy}
-                onClick={() => void startWatchRandom()}
+                role="tab"
+                aria-selected={modesTab === "wallet"}
+                className={`cc-cabinet-tab ${modesTab === "wallet" ? "is-on" : ""}`}
+                onClick={() => setModesTab("wallet")}
               >
-                <span className="cc-lock-card__tag">Bird’s-eye</span>
-                <strong>
-                  <span aria-hidden="true">🐦 </span>Join as guest
-                </strong>
-                <span>Watch any active Computer or PvP table — both armies + gallery. Empty if none are live.</span>
+                1 · Wallet
               </button>
               <button
                 type="button"
-                className="cc-lock-card"
-                disabled={busy || !chainReady}
-                onClick={() => {
-                  setModesOpen(false);
-                  void startSoloEncrypted();
-                }}
+                role="tab"
+                aria-selected={modesTab === "table"}
+                className={`cc-cabinet-tab ${modesTab === "table" ? "is-on" : ""}`}
+                onClick={() => setModesTab("table")}
               >
-                <span className="cc-lock-card__tag">Encrypted</span>
-                <strong>vs Computer</strong>
-                <span>Lock all pieces, then play vs Computer on-chain.</span>
-              </button>
-              <button
-                type="button"
-                className="cc-lock-card"
-                disabled={busy || !chainReady}
-                onClick={() => {
-                  setModesOpen(false);
-                  void startOpenTable();
-                }}
-              >
-                <span className="cc-lock-card__tag">Encrypted</span>
-                <strong>Random table</strong>
-                <span>Open a table. When someone joins, pieces encrypt and you play.</span>
-              </button>
-              <button
-                type="button"
-                className="cc-lock-card"
-                disabled={busy || !chainReady}
-                onClick={() => {
-                  setModesOpen(false);
-                  void startFriendHost();
-                }}
-              >
-                <span className="cc-lock-card__tag">Encrypted</span>
-                <strong>Invite friend</strong>
-                <span>Get a friend code. They join, then the board locks private.</span>
-              </button>
-              <button
-                type="button"
-                className="cc-lock-card cc-lock-card--soft"
-                disabled={busy}
-                onClick={() => {
-                  void startLocal();
-                }}
-              >
-                <span className="cc-lock-card__tag">Live</span>
-                <strong>Practice</strong>
-                <span>Live table guests can bird’s-eye — hidden pieces until contact or Peek.</span>
+                2 · Choose table
               </button>
             </div>
 
-            <div className="cc-spell cc-spell--in-modal">
-              <strong>Join friend</strong>
-              <p>Paste the match number they sent. Board encrypts when the host locks it.</p>
-              <div className="cc-join-row">
-                <input
-                  className="cc-join-input"
-                  inputMode="numeric"
-                  placeholder="Match #"
-                  value={joinInput}
-                  onChange={(e) => setJoinInput(e.target.value)}
-                  disabled={busy || !chainReady}
-                  aria-label="Friend match number"
-                />
-                <button
-                  type="button"
-                  className="cc-btn cc-btn--spell"
-                  disabled={busy || !chainReady}
-                  onClick={() => {
-                    setModesOpen(false);
-                    void joinFriend();
-                  }}
-                >
-                  Join encrypted
-                </button>
+            {modesTab === "wallet" ? (
+              <div className="cc-cabinet-panel" role="tabpanel">
+                <p className="cc-modal__lead">
+                  Encrypted tables need a wallet. Guests and Practice can skip this — jump to Choose table anytime.
+                </p>
+
+                <div className="cc-wallet-cards" role="group" aria-label="Wallet options">
+                  <button
+                    type="button"
+                    className={`cc-wallet-card ${walletKind === "injected" ? "is-active" : ""}`}
+                    disabled={busy}
+                    onClick={() => void onConnect()}
+                  >
+                    <span className="cc-wallet-card__tag">MetaMask</span>
+                    <strong>{walletKind === "injected" && account ? "Connected" : "Connect wallet"}</strong>
+                    <span>
+                      You’ll sign more than once: seal the board, open allowed cells, and again when you Peek. Normal for
+                      FHE — keep the prompts.
+                    </span>
+                    {walletKind === "injected" && account ? (
+                      <em className="cc-wallet-card__status">{shortAddr(account)}</em>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    className={`cc-wallet-card ${walletKind === "system" ? "is-active" : ""}`}
+                    disabled={busy}
+                    onClick={() => void onSystemWallet()}
+                  >
+                    <span className="cc-wallet-card__tag">Smooth play</span>
+                    <strong>{walletKind === "system" && account ? "System wallet ready" : "Let system handle wallet"}</strong>
+                    <span>
+                      Encryption and decrypt run in the background so the board never waits on popups. On-chain Peek still
+                      sends one quiet Sepolia fee tx.
+                    </span>
+                    {walletKind === "system" && account ? (
+                      <em className="cc-wallet-card__status">{shortAddr(account)}</em>
+                    ) : null}
+                  </button>
+                </div>
+
+                <div className="cc-cabinet-foot">
+                  <button type="button" className="cc-btn" onClick={() => setModesOpen(false)}>
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    className="cc-btn cc-btn--spell"
+                    onClick={() => setModesTab("table")}
+                  >
+                    {account ? "Continue · choose table" : "Skip · choose table"}
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="cc-cabinet-panel" role="tabpanel">
+                <p className="cc-modal__lead">
+                  Encrypted tables lock every piece before the board opens. Or join as a guest and bird’s-eye a live match.
+                  {!account && chainReady ? " Tip: connect a wallet on tab 1 for encrypted modes." : ""}
+                </p>
 
-            {!chainReady && (
-              <p className="cc-modal__lead">On-chain tables need NEXT_PUBLIC_POOKER_ADDRESS in your env.</p>
+                <div className="cc-lock-grid cc-lock-grid--bird" role="group" aria-label="Play modes">
+                  <button
+                    type="button"
+                    className="cc-lock-card cc-lock-card--watch"
+                    disabled={busy}
+                    onClick={() => void startWatchRandom()}
+                  >
+                    <span className="cc-lock-card__tag">Bird’s-eye</span>
+                    <strong>
+                      <span aria-hidden="true">🐦 </span>Join as guest
+                    </strong>
+                    <span>Watch any active Computer or PvP table — both armies + gallery. Empty if none are live.</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cc-lock-card"
+                    disabled={busy || !chainReady || !account}
+                    onClick={() => {
+                      setModesOpen(false);
+                      void startSoloEncrypted();
+                    }}
+                  >
+                    <span className="cc-lock-card__tag">Encrypted</span>
+                    <strong>vs Computer</strong>
+                    <span>Lock all pieces, then play vs Computer on-chain.</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cc-lock-card"
+                    disabled={busy || !chainReady || !account}
+                    onClick={() => {
+                      setModesOpen(false);
+                      void startOpenTable();
+                    }}
+                  >
+                    <span className="cc-lock-card__tag">Encrypted</span>
+                    <strong>Random table</strong>
+                    <span>Open a table. When someone joins, pieces encrypt and you play.</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cc-lock-card"
+                    disabled={busy || !chainReady || !account}
+                    onClick={() => {
+                      setModesOpen(false);
+                      void startFriendHost();
+                    }}
+                  >
+                    <span className="cc-lock-card__tag">Encrypted</span>
+                    <strong>Invite friend</strong>
+                    <span>Get a friend code. They join, then the board locks private.</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cc-lock-card cc-lock-card--soft"
+                    disabled={busy}
+                    onClick={() => {
+                      void startLocal();
+                    }}
+                  >
+                    <span className="cc-lock-card__tag">Live</span>
+                    <strong>Practice</strong>
+                    <span>Live table guests can bird’s-eye — hidden pieces until contact or Peek.</span>
+                  </button>
+                </div>
+
+                <div className="cc-spell cc-spell--in-modal">
+                  <strong>Join friend</strong>
+                  <p>Paste the match number they sent. Board encrypts when the host locks it.</p>
+                  <div className="cc-join-row">
+                    <input
+                      className="cc-join-input"
+                      inputMode="numeric"
+                      placeholder="Match #"
+                      value={joinInput}
+                      onChange={(e) => setJoinInput(e.target.value)}
+                      disabled={busy || !chainReady || !account}
+                      aria-label="Friend match number"
+                    />
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn--spell"
+                      disabled={busy || !chainReady || !account}
+                      onClick={() => {
+                        setModesOpen(false);
+                        void joinFriend();
+                      }}
+                    >
+                      Join encrypted
+                    </button>
+                  </div>
+                </div>
+
+                {!chainReady && (
+                  <p className="cc-modal__lead">On-chain tables need NEXT_PUBLIC_POOKER_ADDRESS in your env.</p>
+                )}
+
+                <div className="cc-cabinet-foot">
+                  <button type="button" className="cc-btn" onClick={() => setModesTab("wallet")}>
+                    Back · wallet
+                  </button>
+                  <button type="button" className="cc-btn" onClick={() => setModesOpen(false)}>
+                    Close
+                  </button>
+                </div>
+              </div>
             )}
-
-            <button type="button" className="cc-btn" onClick={() => setModesOpen(false)}>
-              Close
-            </button>
           </div>
         </div>
       )}
 
-      <div className="cc-shell cc-shell--play">
+      <div className={`cc-shell ${phase === "play" ? "cc-shell--captures" : "cc-shell--play"}`}>
         <aside className="cc-pane cc-pane--left" aria-label="Play">
           <span className="cc-pane__label">A · PLAY</span>
           <h2 className="cc-pane__title">Match</h2>
@@ -1352,28 +1521,20 @@ export function PookerConfidential() {
           {phase === "lobby" && (
             <>
               <div className="cc-spell">
-                <strong>Wallet</strong>
+                <strong>Ready</strong>
                 <p>
                   {account
-                    ? `${shortAddr(account)} · ${walletKind === "system" ? "system handles this key" : "MetaMask"}`
-                    : "Connect MetaMask, or let the system create a wallet for you."}
+                    ? `${shortAddr(account)} · ${walletKind === "system" ? "system wallet" : "MetaMask"} · open the cabinet to pick a table.`
+                    : "Open the cabinet: set up a wallet (or skip), then choose how you play."}
                 </p>
-                <div className="cc-join-row">
-                  <button type="button" className="cc-btn cc-btn--spell" disabled={busy} onClick={() => void onConnect()}>
-                    {walletKind === "injected" && account ? "Reconnect MetaMask" : "Connect wallet"}
-                  </button>
-                  <button type="button" className="cc-btn" disabled={busy} onClick={() => void onSystemWallet()}>
-                    {walletKind === "system" && account ? "New system wallet" : "Let system handle wallet"}
-                  </button>
-                </div>
               </div>
               <button
                 type="button"
                 className="cc-btn cc-btn--spell"
                 disabled={busy || howOpen}
-                onClick={() => setModesOpen(true)}
+                onClick={() => openModes()}
               >
-                Choose table
+                Open table cabinet
               </button>
             </>
           )}
@@ -1419,18 +1580,14 @@ export function PookerConfidential() {
                   </p>
                 </div>
               )}
-              <div
-                className={`cc-turn is-${watching ? "watch" : myTurn ? "you" : liveWinner ? "over" : "wait"}`}
-                role="status"
-              >
-                {turnText}
-              </div>
               {!watching && (
                 <div className="cc-spell">
                   <strong>Peek last move</strong>
                   <p>
                     {fheLive
-                      ? "Pay 0.0005 Sepolia ETH to yellow-glow + decrypt their last move trail (from / to / capture)."
+                      ? walletKind === "injected"
+                        ? "Pay 0.0005 Sepolia ETH · MetaMask will ask you to sign the Peek fee (and may prompt again to open those cells)."
+                        : "Pay 0.0005 Sepolia ETH · system wallet sends the Peek fee in the background, then opens the yellow trail."
                       : `Spend ${liveView?.glimpseCost ?? state.glimpseCost} coins to yellow-glow their last move trail for one turn.`}{" "}
                     They get notified.
                   </p>
@@ -1515,29 +1672,31 @@ export function PookerConfidential() {
             <div
               className={`cc-board-wrap ${
                 (liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) ? "is-peeking" : ""
-              } ${boardPrivate ? "is-private" : ""} ${watching && assembleReveal ? "is-assembling" : ""}`}
+              } ${boardPrivate ? "is-private" : ""} ${watching && assembleReveal ? "is-assembling" : ""} ${
+                myTurn ? "is-my-turn" : ""
+              }`}
             >
-              <div className={`cc-turn cc-turn--board is-${watching ? "watch" : myTurn ? "you" : liveWinner ? "over" : "wait"}`}>
-                {turnText}
-              </div>
-              <div className="cc-legend">
-                <span>{watching ? "Gold = P1" : "Gold = you"}</span>
-                <span>{watching ? "Gray = P2 (full bird’s-eye)" : "Gray = enemy (only when visible)"}</span>
-                <span>
-                  {watching
-                    ? assembleReveal
-                      ? "🐦 Board assembling…"
-                      : watchEmpty
-                        ? "🐦 No active table"
-                        : `🐦 ${guestName ?? "Guest"} · ${watchModeLabel ?? "live"}`
-                    : "Empty dark = empty or hidden"}
-                </span>
-                {(liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) && (
-                  <span className="cc-legend__glow">Yellow = their last move cells</span>
-                )}
-                {boardPrivate && <span className="cc-legend__glow">Private · encrypted</span>}
-              </div>
               <div className="cc-board-stage">
+                <div
+                  className={`cc-turn cc-turn--board is-${watching ? "watch" : myTurn ? "you" : liveWinner ? "over" : "wait"}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {myTurn ? (
+                    <>
+                      <span className="cc-turn__pulse" aria-hidden="true" />
+                      <strong>Your turn</strong>
+                      <span className="cc-turn__hint"> — tap a Gold piece, then a glow</span>
+                    </>
+                  ) : vsCpu && !liveWinner && !watching ? (
+                    <>
+                      <strong>Computer’s turn</strong>
+                      <span className="cc-turn__hint"> — wait for Gray to move</span>
+                    </>
+                  ) : (
+                    turnText
+                  )}
+                </div>
                 <div
                   className={`cc-board ${
                     (liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) ? "is-peeking" : ""
@@ -1591,9 +1750,67 @@ export function PookerConfidential() {
                   </div>
                 )}
               </div>
+              <div className="cc-legend">
+                <span>{watching ? "Gold = P1" : "Gold = you"}</span>
+                <span>{watching ? "Gray = P2 (full bird’s-eye)" : "Gray = enemy (only when visible)"}</span>
+                <span>
+                  {watching
+                    ? assembleReveal
+                      ? "🐦 Board assembling…"
+                      : watchEmpty
+                        ? "🐦 No active table"
+                        : `🐦 ${guestName ?? "Guest"} · ${watchModeLabel ?? "live"}`
+                    : "Empty dark = empty or hidden"}
+                </span>
+                {(liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) && (
+                  <span className="cc-legend__glow">Yellow = their last move cells</span>
+                )}
+                {boardPrivate && <span className="cc-legend__glow">Private · encrypted</span>}
+              </div>
             </div>
           )}
         </section>
+
+        {phase === "play" && (
+          <aside className="cc-pane cc-pane--right" aria-label="Captures">
+            <span className="cc-pane__label">C · CAPTURES</span>
+            <h2 className="cc-pane__title">Taken</h2>
+            <div className="cc-caps" role="status">
+              <div className="cc-caps__row">
+                <div className="cc-caps__head">
+                  <strong>Gray taken</strong>
+                  <span>{grayCaps}</span>
+                </div>
+                <p className="cc-caps__hint">Gold captured these</p>
+                <div className="cc-caps__tray" aria-label={`${grayCaps} gray pieces captured`}>
+                  {grayCaps === 0 ? (
+                    <span className="cc-caps__empty">None yet</span>
+                  ) : (
+                    Array.from({ length: grayCaps }, (_, i) => (
+                      <span key={`g-${i}`} className="cc-piece is-enemy cc-caps__piece" />
+                    ))
+                  )}
+                </div>
+              </div>
+              <div className="cc-caps__row">
+                <div className="cc-caps__head">
+                  <strong>Gold taken</strong>
+                  <span>{goldCaps}</span>
+                </div>
+                <p className="cc-caps__hint">{watching ? "Gray captured these" : vsCpu ? "Computer captured these" : "Opponent captured these"}</p>
+                <div className="cc-caps__tray" aria-label={`${goldCaps} gold pieces captured`}>
+                  {goldCaps === 0 ? (
+                    <span className="cc-caps__empty">None yet</span>
+                  ) : (
+                    Array.from({ length: goldCaps }, (_, i) => (
+                      <span key={`y-${i}`} className="cc-piece is-you cc-caps__piece" />
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );
