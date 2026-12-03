@@ -71,8 +71,15 @@ function headers(device?: DeviceSession | null, seatToken?: string | null): Head
 }
 
 async function read<T>(res: Response): Promise<T> {
-  const data = (await res.json()) as T & { error?: string };
-  if (!res.ok) throw new Error((data as { error?: string }).error || `HTTP ${res.status}`);
+  const text = await res.text();
+  let data: (T & { error?: string }) | null = null;
+  try {
+    data = text ? (JSON.parse(text) as T & { error?: string }) : null;
+  } catch {
+    throw new Error(text.trim() || `HTTP ${res.status}`);
+  }
+  if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  if (!data) throw new Error(`HTTP ${res.status}`);
   return data;
 }
 

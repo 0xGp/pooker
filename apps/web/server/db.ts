@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const globalForDb = globalThis as unknown as {
@@ -10,19 +10,33 @@ const globalForDb = globalThis as unknown as {
 /**
  * Free-play scores, wallet sessions and Ciphercheck multiplayer live in one SQLite file.
  * Override path with `SKILL_ARENA_DB` (tests) or `openDb(path)`.
+ * On Vercel/Lambda the app filesystem is read-only — use `/tmp` so Practice can write.
  */
-export function getDb(): DatabaseSync {
+function resolveDbPath(): string {
   const override = process.env.SKILL_ARENA_DB?.trim();
-  if (override && globalForDb.skillArenaDbPath !== override) {
+  if (override) return override;
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return join("/tmp", "skill-arena-free-runs.sqlite");
+  }
+  return join(process.cwd(), "data", "free-runs.sqlite");
+}
+
+export function getDb(): DatabaseSync {
+  const path = resolveDbPath();
+  if (globalForDb.skillArenaDbPath && globalForDb.skillArenaDbPath !== path) {
     closeDb();
   }
   const existing = globalForDb.skillArenaDb;
   if (existing) return existing;
 
-  const path = override || join(process.cwd(), "data", "free-runs.sqlite");
-  if (!override) mkdirSync(join(process.cwd(), "data"), { recursive: true });
+  mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path, { timeout: 5_000 });
-  db.exec("PRAGMA journal_mode = WAL");
+  // DELETE avoids extra WAL sidecar files that are awkward on ephemeral /tmp.
+  db.exec(
+    process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+      ? "PRAGMA journal_mode = DELETE"
+      : "PRAGMA journal_mode = WAL",
+  );
   db.exec("PRAGMA foreign_keys = ON");
   bootstrap(db);
   globalForDb.skillArenaDb = db;
