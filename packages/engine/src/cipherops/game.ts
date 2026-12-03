@@ -61,7 +61,7 @@ export class CipheropsMission {
   }
 
   static start(seed?: number): CipheropsMission {
-    const s = (seed ?? (Date.now() & 0xffff)) || 1;
+    const s = (seed ?? 1) || 1;
     return new CipheropsMission(s, makeCode(s));
   }
 

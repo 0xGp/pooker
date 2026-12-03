@@ -233,31 +233,6 @@ export function PookerConfidential() {
           ? "Computer’s turn"
           : "Waiting — opponent’s turn";
 
-  const refreshPaint = useCallback(
-    async (m: ciphercheck.CiphercheckMatch, chainId: bigint | null, useFhe: boolean) => {
-      const fogged = m.visibleFor("player");
-      if (!useFhe || chainId === null) {
-        setPainted(Array.from(fogged));
-        return;
-      }
-      const cells = visionCellIndexes(m.state.cells, fogged);
-      try {
-        await openVisionBatch(account!, chainId, cells);
-      } catch {
-        // vision may already be open
-      }
-      const decrypted = await decryptAllowedCells(chainId, cells);
-      const next = new Array(ciphercheck.CELLS).fill(0);
-      for (const [i, v] of Object.entries(decrypted)) next[Number(i)] = v;
-      for (let i = 0; i < fogged.length; i++) {
-        if ((fogged[i] === 1 || fogged[i] === 2) && next[i] === 0) next[i] = fogged[i]!;
-        if ((fogged[i] === 3 || fogged[i] === 4) && next[i] === 0) next[i] = fogged[i]!;
-      }
-      setPainted(next);
-    },
-    [account],
-  );
-
   const requireWallet = (): Address | null => {
     if (!chainReady) {
       setLog("Deploy Pooker.sol and set NEXT_PUBLIC_POOKER_ADDRESS in .env.local");
@@ -1146,7 +1121,6 @@ export function PookerConfidential() {
               aria-hidden={HOW_STEPS[howStep]!.img ? undefined : true}
             >
               {HOW_STEPS[howStep]!.img ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={HOW_STEPS[howStep]!.img!} alt={HOW_STEPS[howStep]!.alt} />
               ) : HOW_STEPS[howStep]!.visual === "move" ? (
                 <div className="cc-howto-demo cc-howto-demo--move">

@@ -1,7 +1,6 @@
 import {
   MAX_PRIORITY,
   MIN_PRIORITY,
-  POOL_SIZE,
   RELICS,
   ROUNDS,
   type DraftPhase,

@@ -90,7 +90,7 @@ export class CipherwordMatch {
   }
 
   static start(seed?: number, track: TrackId = "easy"): CipherwordMatch {
-    const s = (seed ?? (Date.now() & 0xffff)) || 1;
+    const s = (seed ?? 1) || 1;
     return new CipherwordMatch(s, track, pickLesson(track, s));
   }
 

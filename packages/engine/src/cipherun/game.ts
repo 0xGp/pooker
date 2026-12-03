@@ -45,7 +45,7 @@ export class CipherunMatch {
   }
 
   static start(seed?: number): CipherunMatch {
-    return new CipherunMatch((seed ?? (Date.now() & 0xffff)) || 1);
+    return new CipherunMatch((seed ?? 1) || 1);
   }
 
   private next(): number {
