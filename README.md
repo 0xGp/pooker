@@ -57,6 +57,7 @@ Season 5 asks for games that **couldn’t exist** if state were fully public —
 | Guest watch | Active cpu/pvp only · assemble anim · empty-state overlay |
 | Gallery chat | Guest #N · realtime · players never see it |
 | Bed music | [Audius](https://docs.audius.co/api/) trending genres shuffled in-match (`lib/pooker-music.ts`) |
+| End splash | 2D CRT win / defeat sprites on the board (players + bird’s-eye) |
 
 | How to play | Peek (yellow trail) |
 | --- | --- |

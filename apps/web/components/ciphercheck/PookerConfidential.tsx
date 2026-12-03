@@ -131,6 +131,8 @@ export function PookerConfidential() {
   const [modesTab, setModesTab] = useState<"wallet" | "table">("wallet");
   const [musicOn, setMusicOn] = useState(true);
   const [nowPlaying, setNowPlaying] = useState<PookerTrackInfo | null>(null);
+  const [endSplashDismissed, setEndSplashDismissed] = useState(false);
+  const endSplashPlayed = useRef<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
   const [phase, setPhase] = useState<Phase>("lobby");
@@ -234,7 +236,24 @@ export function PookerConfidential() {
   const vsCpu = playKind === "practice" || playKind === "solo";
   const liveTurn = liveView?.turn ?? state.turn;
   const liveWinner = liveView?.winner ?? state.winner;
+  const matchWinner = watching ? watchView?.winner ?? null : liveWinner;
   const myTurn = !watching && liveTurn === "player" && !liveWinner;
+  /** Board-end splash: win/lose for players; gold/gray for bird’s-eye. */
+  const endSplash = (() => {
+    if (phase !== "play" || !matchWinner || matchWinner === "draw" || endSplashDismissed) return null;
+    if (watching) {
+      return matchWinner === "player"
+        ? { kind: "win" as const, title: "Gold wins", sub: "Bird’s-eye · match over" }
+        : { kind: "lose" as const, title: "Gray wins", sub: "Bird’s-eye · match over" };
+    }
+    return matchWinner === "player"
+      ? { kind: "win" as const, title: "You win", sub: "Every Gray piece is gone" }
+      : {
+          kind: "lose" as const,
+          title: vsCpu ? "Computer wins" : "Opponent wins",
+          sub: "Better luck next table",
+        };
+  })();
   /** Right tray: Gold caps = Gray ate them; Gray caps = Gold ate them. */
   const { goldCaps, grayCaps } = (() => {
     if (watching && watchView) {
@@ -303,6 +322,8 @@ export function PookerConfidential() {
     setTick((t) => t + 1);
     setBank(100);
     setPlayKind(kind);
+    setEndSplashDismissed(false);
+    endSplashPlayed.current = null;
     setPhase("play");
     setLog(readyMsg);
     sfx.play("clear");
@@ -390,6 +411,15 @@ export function PookerConfidential() {
       music.stop();
     }
   }, [phase, musicOn, muted, sfx]);
+
+  useEffect(() => {
+    if (!endSplash) return;
+    const key = `${watching ? watchMatchId : liveMatchId ?? chainMatchId ?? "local"}:${endSplash.kind}:${endSplash.title}`;
+    if (endSplashPlayed.current === key) return;
+    endSplashPlayed.current = key;
+    sfx.unlock();
+    sfx.play(endSplash.kind === "win" ? "quad" : "over");
+  }, [endSplash, watching, watchMatchId, liveMatchId, chainMatchId, sfx]);
 
   const onConnect = async () => {
     setBusy(true);
@@ -517,6 +547,8 @@ export function PookerConfidential() {
       setPlayKind("practice");
       setPainted(view.cells);
       setBank(100);
+      setEndSplashDismissed(false);
+      endSplashPlayed.current = null;
       setPhase("play");
       setLog(
         "Practice is live — guests can Join as guest and bird’s-eye this table. Far Gray stays hidden until contact or Peek.",
@@ -548,6 +580,8 @@ export function PookerConfidential() {
     setSelected(null);
     setPainted(null);
     setWatchView(null);
+    setEndSplashDismissed(false);
+    endSplashPlayed.current = null;
     setPhase("play");
     startBirdAssemble();
     try {
@@ -1069,8 +1103,10 @@ export function PookerConfidential() {
     setWatchEmpty(false);
     setWatchModeLabel(null);
     setAssembleDone(false);
+    setEndSplashDismissed(false);
+    endSplashPlayed.current = null;
     setGalleryChat([]);
-    setModesOpen(true);
+    openModes();
     setLog(account ? `Wallet ${shortAddr(account)}. Pick encrypted play or practice.` : "Connect wallet to play on-chain.");
   };
 
@@ -1748,6 +1784,23 @@ export function PookerConfidential() {
                   <div className="cc-board-empty" role="status">
                     No games are available
                   </div>
+                )}
+                {endSplash && (
+                  <button
+                    type="button"
+                    className={`cc-end-splash is-${endSplash.kind}`}
+                    onClick={() => setEndSplashDismissed(true)}
+                    aria-label={`${endSplash.title}. Tap to dismiss.`}
+                  >
+                    <img
+                      className="cc-end-splash__art"
+                      src={endSplash.kind === "win" ? "/pooker/win.jpg" : "/pooker/lose.jpg"}
+                      alt=""
+                    />
+                    <strong className="cc-end-splash__title">{endSplash.title}</strong>
+                    <span className="cc-end-splash__sub">{endSplash.sub}</span>
+                    <span className="cc-end-splash__hint">Tap to dismiss</span>
+                  </button>
                 )}
               </div>
               <div className="cc-legend">
