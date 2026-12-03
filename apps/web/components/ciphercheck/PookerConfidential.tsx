@@ -108,9 +108,14 @@ function sleep(ms: number) {
 const ARMY = 12;
 
 /** Captured pieces from a full (unfogged) board: goldCaps = taken by Gray, grayCaps = taken by Gold. */
-function capsFromCells(cells: number[]): { goldCaps: number; grayCaps: number } {
-  const goldLeft = cells.filter((c) => c === 1 || c === 2).length;
-  const grayLeft = cells.filter((c) => c === 3 || c === 4).length;
+function capsFromCells(cells: ArrayLike<number>): { goldCaps: number; grayCaps: number } {
+  let goldLeft = 0;
+  let grayLeft = 0;
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]!;
+    if (c === 1 || c === 2) goldLeft += 1;
+    else if (c === 3 || c === 4) grayLeft += 1;
+  }
   return {
     goldCaps: Math.max(0, ARMY - goldLeft),
     grayCaps: Math.max(0, ARMY - grayLeft),
