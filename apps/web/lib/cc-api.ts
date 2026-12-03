@@ -48,6 +48,8 @@ export type MatchView = {
   capsGold: number;
   /** Gray pieces removed from the board (taken by Gold). */
   capsGray: number;
+  /** True once the opponent has completed at least one move (Peek is valid). */
+  canPeek?: boolean;
 };
 
 export type ChatMessage = {

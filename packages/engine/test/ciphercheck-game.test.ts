@@ -29,9 +29,36 @@ describe("ciphercheck", () => {
     expect(move).toBeTruthy();
     m.apply(move!, "player");
     expect(m.state.turn).toBe("cpu");
-    m.cpuMove();
+    const hops = m.cpuMove();
+    expect(hops.length).toBeGreaterThan(0);
     expect(m.state.turn).toBe("player");
     expect(m.state.winner).toBeNull();
+    expect(m.state.lastTrail.cpu.length).toBeGreaterThan(0);
+  });
+
+  it("records the full CPU multi-jump trail for Peek", () => {
+    const cells = new Uint8Array(64);
+    // CPU man can double-jump: from (2,1) over player at (3,2) to (4,3), then over (5,4) to (6,5)
+    cells[idx(2, 1)] = 3;
+    cells[idx(3, 2)] = 1;
+    cells[idx(5, 4)] = 1;
+    // filler so player still has a piece elsewhere and turn can end on cpu after setup hydrate
+    cells[idx(7, 0)] = 1;
+    const m = CiphercheckMatch.hydrate({
+      cells,
+      turn: "cpu",
+      winner: null,
+      mustContinue: null,
+      peekLeft: { player: 0, cpu: 0 },
+      lastGlimpse: null,
+    });
+    const hops = m.cpuMove();
+    expect(hops.length).toBeGreaterThanOrEqual(2);
+    expect(m.state.lastTrail.cpu).toEqual(
+      expect.arrayContaining([idx(2, 1), idx(3, 2), idx(4, 3), idx(5, 4), idx(6, 5)]),
+    );
+    const { cells: peekCells } = m.castGlimpse("player");
+    expect(peekCells).toEqual(expect.arrayContaining(m.state.lastTrail.cpu));
   });
 
   it("lists only player-side moves", () => {

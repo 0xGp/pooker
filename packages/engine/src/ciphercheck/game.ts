@@ -223,6 +223,47 @@ export function moveTrailCells(move: Move): number[] {
   return [...new Set(cells)];
 }
 
+/** Merge several hops (multi-jump) into one Peek trail. */
+export function movesTrailCells(moves: readonly Move[]): number[] {
+  const out = new Set<number>();
+  for (const m of moves) for (const c of moveTrailCells(m)) out.add(c);
+  return [...out];
+}
+
+/** Prefer longer capture chains, then promotion pressure, then random among ties. */
+export function pickCpuMove(cells: Uint8Array, side: Side, moves: readonly Move[]): Move {
+  if (moves.length === 0) throw new Error("no moves");
+  if (moves.length === 1) return moves[0]!;
+
+  let bestScore = -Infinity;
+  const best: Move[] = [];
+  for (const move of moves) {
+    let score = move.capture !== null ? 100 : 0;
+    const toR = (move.to / BOARD) | 0;
+    score += side === "cpu" ? toR : BOARD - 1 - toR;
+    if ((side === "cpu" && toR === BOARD - 1) || (side === "player" && toR === 0)) score += 40;
+
+    if (move.capture !== null) {
+      const next = cells.slice();
+      const piece = next[move.from]! as Cell;
+      next[move.from] = 0;
+      next[move.capture] = 0;
+      next[move.to] = promote(piece, move.to);
+      const more = legalMoves(next, side, move.to).filter((m) => m.capture !== null);
+      score += more.length * 35;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      best.length = 0;
+      best.push(move);
+    } else if (score === bestScore) {
+      best.push(move);
+    }
+  }
+  return best[Math.floor(Math.random() * best.length)]!;
+}
+
 /**
  * Bird's-eye / guest view: full clear board (everyone can watch play).
  * Guests still cannot move or Peek — stake only.
@@ -246,6 +287,8 @@ export interface CiphercheckSnapshot {
   readonly lastGlimpse: Side | null;
   readonly peekCells?: Record<Side, number[]>;
   readonly lastMove?: Record<Side, Move | null>;
+  /** Full multi-jump trail per side (from / landings / captures). */
+  readonly lastTrail?: Record<Side, number[]>;
 }
 
 export class CiphercheckMatch {
@@ -258,8 +301,10 @@ export class CiphercheckMatch {
   private lastGlimpse: Side | null = null;
   /** Cells glowing / revealed while Peek is active. */
   private peekCells: Record<Side, number[]> = { player: [], cpu: [] };
-  /** Last completed move per side (for Peek trail). */
+  /** Last completed hop per side. */
   private lastMove: Record<Side, Move | null> = { player: null, cpu: null };
+  /** Full trail for the side’s latest turn (includes multi-jumps). */
+  private lastTrail: Record<Side, number[]> = { player: [], cpu: [] };
 
   private constructor(cells: Uint8Array) {
     this.cells = cells;
@@ -286,6 +331,17 @@ export class CiphercheckMatch {
     if (snap.lastMove) {
       m.lastMove = { player: snap.lastMove.player ?? null, cpu: snap.lastMove.cpu ?? null };
     }
+    if (snap.lastTrail) {
+      m.lastTrail = {
+        player: [...(snap.lastTrail.player ?? [])],
+        cpu: [...(snap.lastTrail.cpu ?? [])],
+      };
+    } else if (snap.lastMove) {
+      m.lastTrail = {
+        player: snap.lastMove.player ? moveTrailCells(snap.lastMove.player) : [],
+        cpu: snap.lastMove.cpu ? moveTrailCells(snap.lastMove.cpu) : [],
+      };
+    }
     return m;
   }
 
@@ -296,6 +352,7 @@ export class CiphercheckMatch {
     peekFeeWei: bigint;
     peekCells: Record<Side, number[]>;
     lastMove: Record<Side, Move | null>;
+    lastTrail: Record<Side, number[]>;
   } {
     return {
       cells: this.cells.slice(),
@@ -308,6 +365,7 @@ export class CiphercheckMatch {
       peekFeeWei: PEEK_FEE_WEI,
       peekCells: { player: [...this.peekCells.player], cpu: [...this.peekCells.cpu] },
       lastMove: { player: this.lastMove.player, cpu: this.lastMove.cpu },
+      lastTrail: { player: [...this.lastTrail.player], cpu: [...this.lastTrail.cpu] },
     };
   }
 
@@ -321,6 +379,7 @@ export class CiphercheckMatch {
       lastGlimpse: this.lastGlimpse,
       peekCells: { player: [...this.peekCells.player], cpu: [...this.peekCells.cpu] },
       lastMove: { player: this.lastMove.player, cpu: this.lastMove.cpu },
+      lastTrail: { player: [...this.lastTrail.player], cpu: [...this.lastTrail.cpu] },
     };
   }
 
@@ -343,14 +402,21 @@ export class CiphercheckMatch {
     if (this.peekLeft[side] > 0) throw new Error("Peek already active");
     const other = side === "player" ? "cpu" : "player";
     const lm = this.lastMove[other];
-    if (!lm) throw new Error("No opponent move to Peek yet — wait for them to move first.");
-    const cells = moveTrailCells(lm);
-    this.peekCells[side] = cells;
+    const trail =
+      this.lastTrail[other].length > 0
+        ? [...this.lastTrail[other]]
+        : lm
+          ? moveTrailCells(lm)
+          : [];
+    if (!lm || trail.length === 0) {
+      throw new Error("No opponent move to Peek yet — wait for them to move first.");
+    }
+    this.peekCells[side] = trail;
     this.peekLeft[side] = 1;
     this.lastGlimpse = side;
     return {
       cost: GLIMPSE_COST,
-      cells,
+      cells: trail,
       notify: `${side === "player" ? "Player 1" : "Player 2"} paid to Peek the last move trail. ${other === "player" ? "Player 1" : "Player 2"} can see that notice.`,
     };
   }
@@ -376,12 +442,17 @@ export class CiphercheckMatch {
     const ok = legal.some((m) => m.from === move.from && m.to === move.to && m.capture === move.capture);
     if (!ok) throw new Error("illegal move");
 
+    const continuing = this.mustContinue !== null;
     const piece = this.cells[move.from]! as Cell;
     this.cells[move.from] = 0;
     if (move.capture !== null) this.cells[move.capture] = 0;
     const landed = promote(piece, move.to);
     this.cells[move.to] = landed;
     this.lastMove[side] = { from: move.from, to: move.to, capture: move.capture };
+    const hopTrail = moveTrailCells(move);
+    this.lastTrail[side] = continuing
+      ? [...new Set([...this.lastTrail[side], ...hopTrail])]
+      : hopTrail;
 
     if (move.capture !== null) {
       const more = legalMoves(this.cells, side, move.to).filter((m) => m.capture !== null);
@@ -401,23 +472,29 @@ export class CiphercheckMatch {
     this.finishIfNeeded();
   }
 
-  /** CPU: prefer captures, else first quiet move. */
-  cpuMove(): Move | null {
-    if (this.winner || this.turn !== "cpu") return null;
-    const moves = legalMoves(this.cells, "cpu", this.mustContinue);
-    if (moves.length === 0) {
+  /**
+   * CPU turn: capture-aware heuristic, auto-resolves multi-jumps.
+   * Returns every hop applied so the server can persist a full Peek trail.
+   */
+  cpuMove(): Move[] {
+    if (this.winner || this.turn !== "cpu") return [];
+    const hops: Move[] = [];
+    const first = legalMoves(this.cells, "cpu", this.mustContinue);
+    if (first.length === 0) {
       this.winner = "player";
-      return null;
+      return [];
     }
-    const pick = moves[0]!;
+    const pick = pickCpuMove(this.cells, "cpu", first);
     this.apply(pick, "cpu");
-    // Continue multi-jump automatically
+    hops.push(pick);
     while (!this.winner && this.turn === "cpu" && this.mustContinue !== null) {
       const more = legalMoves(this.cells, "cpu", this.mustContinue);
       if (more.length === 0) break;
-      this.apply(more[0]!, "cpu");
+      const next = pickCpuMove(this.cells, "cpu", more);
+      this.apply(next, "cpu");
+      hops.push(next);
     }
-    return pick;
+    return hops;
   }
 
   private finishIfNeeded(): void {

@@ -202,6 +202,13 @@ export function PookerConfidential() {
   const [assembleReveal, setAssembleReveal] = useState<Set<number> | null>(null);
   const [assembleDone, setAssembleDone] = useState(false);
   const assembleTimer = useRef<number | null>(null);
+  /** Ignore stale polls that finish after a newer move response. */
+  const liveMoveNRef = useRef(-1);
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
 
   const state = useMemo(() => {
     void tick;
@@ -534,6 +541,7 @@ export function PookerConfidential() {
       }
       const created = await createMatch(d, "cpu");
       const view = await getView(created.matchId, created.seatToken);
+      liveMoveNRef.current = view.moveN;
       setLiveMatchId(created.matchId);
       setLiveSeat(created.seatToken);
       setLiveView(view);
@@ -688,12 +696,23 @@ export function PookerConfidential() {
   useEffect(() => {
     if (watching || !liveMatchId || !liveSeat || phase !== "play") return;
     let dead = false;
+    let intervalId = 0;
+    const applyView = (view: MatchView) => {
+      if (view.moveN < liveMoveNRef.current) return;
+      liveMoveNRef.current = view.moveN;
+      setLiveView(view);
+      setPainted(view.cells);
+      if (view.status === "finished" && intervalId) {
+        window.clearInterval(intervalId);
+        intervalId = 0;
+      }
+    };
     const sync = async () => {
+      if (busyRef.current) return;
       try {
         const view = await getView(liveMatchId, liveSeat);
         if (dead) return;
-        setLiveView(view);
-        setPainted(view.cells);
+        applyView(view);
       } catch {
         /* keep */
       }
@@ -702,11 +721,11 @@ export function PookerConfidential() {
     const stopEs = openMatchEvents(liveMatchId, liveSeat, () => {
       void sync();
     });
-    const id = window.setInterval(() => void sync(), 1600);
+    intervalId = window.setInterval(() => void sync(), 1600);
     return () => {
       dead = true;
       stopEs();
-      window.clearInterval(id);
+      if (intervalId) window.clearInterval(intervalId);
     };
   }, [watching, liveMatchId, liveSeat, phase]);
 
@@ -930,15 +949,13 @@ export function PookerConfidential() {
   };
 
   const runCpu = async (m: ciphercheck.CiphercheckMatch, chainId: bigint | null, useFhe: boolean) => {
-    while (!m.state.winner && m.state.turn === "cpu") {
-      const legal = m.movesFor("cpu");
-      if (legal.length === 0) break;
-      const mv = legal[0]!;
-      m.apply(mv, "cpu");
-      setTick((t) => t + 1);
-      setPainted(Array.from(m.visibleFor("player")));
-      // Never block the board — seal CPU moves in the background when live.
-      if (useFhe && chainId !== null && account) {
+    if (m.state.winner || m.state.turn !== "cpu") return;
+    const hops = m.cpuMove();
+    setTick((t) => t + 1);
+    setPainted(Array.from(m.visibleFor("player")));
+    // Never block the board — seal CPU hops in the background when live.
+    if (useFhe && chainId !== null && account) {
+      for (const mv of hops) {
         queueEncryptedMove({
           account,
           matchId: chainId,
@@ -951,8 +968,6 @@ export function PookerConfidential() {
         });
       }
     }
-    // Local fog only — decrypt stays for setup / Peek, not every CPU tick.
-    setPainted(Array.from(m.visibleFor("player")));
   };
 
   const onCell = async (i: number) => {
@@ -977,8 +992,11 @@ export function PookerConfidential() {
       // Live practice: server-authoritative so bird’s-eye guests see moves in real time.
       if (playKind === "practice" && liveMatchId && liveSeat) {
         const next = await playMove(liveMatchId, liveSeat, mv);
-        setLiveView(next);
-        setPainted(next.cells);
+        if (next.moveN >= liveMoveNRef.current) {
+          liveMoveNRef.current = next.moveN;
+          setLiveView(next);
+          setPainted(next.cells);
+        }
         setSelected(null);
         sfx.play(mv.capture !== null ? "clear" : "move");
         const watchers =
@@ -1046,8 +1064,11 @@ export function PookerConfidential() {
     try {
       if (playKind === "practice" && liveMatchId && liveSeat) {
         const next = await peekLive(liveMatchId, liveSeat);
-        setLiveView(next);
-        setPainted(next.cells);
+        if (next.moveN >= liveMoveNRef.current) {
+          liveMoveNRef.current = next.moveN;
+          setLiveView(next);
+          setPainted(next.cells);
+        }
         setBank((b) => b - next.cost);
         const msg = next.peekNotify || "Peek on — yellow glow on their last move.";
         setLog(msg);
@@ -1640,13 +1661,13 @@ export function PookerConfidential() {
                       !!liveWinner ||
                       (liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0) ||
                       (!fheLive && bank < (liveView?.glimpseCost ?? state.glimpseCost)) ||
-                      (liveView ? liveView.moveN < 1 : !state.lastMove.cpu)
+                      (liveView ? liveView.canPeek !== true : !state.lastMove.cpu)
                     }
                     onClick={() => void onPeek()}
                   >
                     {(liveView ? liveView.peekLeft > 0 : state.peekLeft.player > 0)
                       ? "Peek is on"
-                      : (liveView ? liveView.moveN < 1 : !state.lastMove.cpu)
+                      : (liveView ? liveView.canPeek !== true : !state.lastMove.cpu)
                         ? "Peek (wait for their move)"
                         : fheLive
                           ? "Peek (−0.0005 ETH)"

@@ -155,10 +155,10 @@ export function CiphercheckGame() {
         setLog(move.capture !== null ? "You took a piece!" : "Moved.");
 
         if (mode === "cpu" && !match.state.winner && match.state.turn === "cpu") {
-          const reply = match.cpuMove();
+          const hops = match.cpuMove();
           setTick((t) => t + 1);
-          if (reply?.capture != null) setLog((p) => `${p} Computer took a piece.`);
-          else if (reply) setLog((p) => `${p} Computer moved.`);
+          if (hops.some((h) => h.capture !== null)) setLog((p) => `${p} Computer took a piece.`);
+          else if (hops.length > 0) setLog((p) => `${p} Computer moved.`);
         } else {
           syncViewerAfterMove(viewer);
         }

@@ -74,42 +74,74 @@ function loadMatch(id: string): MatchRow | null {
   return row ?? null;
 }
 
-function lastMovesFromDb(matchId: string): Record<Side, { from: number; to: number; capture: number | null } | null> {
+type HopRow = {
+  seat_role: string;
+  from_idx: number;
+  to_idx: number;
+  capture_idx: number | null;
+  move_n: number;
+};
+
+/** Latest turn hops per side (multi-jumps = consecutive same-seat move_n). */
+function lastTurnHopsFromDb(matchId: string): Record<Side, Move[]> {
   const rows = getDb()
     .prepare(
-      `SELECT seat_role, from_idx, to_idx, capture_idx FROM cc_moves WHERE match_id = ? ORDER BY move_n DESC LIMIT 40`,
+      `SELECT seat_role, from_idx, to_idx, capture_idx, move_n FROM cc_moves WHERE match_id = ? ORDER BY move_n DESC LIMIT 80`,
     )
-    .all(matchId) as Array<{
-    seat_role: string;
-    from_idx: number;
-    to_idx: number;
-    capture_idx: number | null;
-  }>;
-  const out: Record<Side, { from: number; to: number; capture: number | null } | null> = {
-    player: null,
-    cpu: null,
-  };
-  for (const r of rows) {
-    const side: Side = r.seat_role === "p1" ? "player" : "cpu";
-    if (out[side]) continue;
-    out[side] = { from: r.from_idx, to: r.to_idx, capture: r.capture_idx };
-    if (out.player && out.cpu) break;
+    .all(matchId) as HopRow[];
+
+  const out: Record<Side, Move[]> = { player: [], cpu: [] };
+  for (const side of ["player", "cpu"] as const) {
+    const role = side === "player" ? "p1" : "p2";
+    let expectN: number | null = null;
+    const hops: Move[] = [];
+    for (const r of rows) {
+      if (r.seat_role !== role) {
+        if (expectN !== null) break;
+        continue;
+      }
+      if (expectN === null) {
+        expectN = r.move_n;
+        hops.push({ from: r.from_idx, to: r.to_idx, capture: r.capture_idx });
+        continue;
+      }
+      if (r.move_n === expectN - 1) {
+        hops.push({ from: r.from_idx, to: r.to_idx, capture: r.capture_idx });
+        expectN = r.move_n;
+        continue;
+      }
+      break;
+    }
+    hops.reverse();
+    out[side] = hops;
   }
   return out;
 }
 
+function lastMovesFromDb(matchId: string): {
+  lastMove: Record<Side, Move | null>;
+  lastTrail: Record<Side, number[]>;
+} {
+  const hops = lastTurnHopsFromDb(matchId);
+  const lastMove: Record<Side, Move | null> = {
+    player: hops.player[hops.player.length - 1] ?? null,
+    cpu: hops.cpu[hops.cpu.length - 1] ?? null,
+  };
+  const lastTrail: Record<Side, number[]> = {
+    player: ciphercheck.movesTrailCells(hops.player),
+    cpu: ciphercheck.movesTrailCells(hops.cpu),
+  };
+  return { lastMove, lastTrail };
+}
+
 function hydrate(row: MatchRow): MatchEngine {
-  const lastMove = lastMovesFromDb(row.id);
+  const { lastMove, lastTrail } = lastMovesFromDb(row.id);
   const peekCells: Record<Side, number[]> = { player: [], cpu: [] };
-  if (row.peek_player > 0 && lastMove.cpu) {
-    peekCells.player = [lastMove.cpu.from, lastMove.cpu.to, ...(lastMove.cpu.capture !== null ? [lastMove.cpu.capture] : [])];
+  if (row.peek_player > 0 && lastTrail.cpu.length > 0) {
+    peekCells.player = [...lastTrail.cpu];
   }
-  if (row.peek_cpu > 0 && lastMove.player) {
-    peekCells.cpu = [
-      lastMove.player.from,
-      lastMove.player.to,
-      ...(lastMove.player.capture !== null ? [lastMove.player.capture] : []),
-    ];
+  if (row.peek_cpu > 0 && lastTrail.player.length > 0) {
+    peekCells.cpu = [...lastTrail.player];
   }
   return CiphercheckMatch.hydrate({
     cells: b64ToCells(row.cells_b64),
@@ -119,6 +151,7 @@ function hydrate(row: MatchRow): MatchEngine {
     peekLeft: { player: row.peek_player, cpu: row.peek_cpu },
     lastGlimpse: (row.last_glimpse as Side | null) ?? null,
     lastMove,
+    lastTrail,
     peekCells,
   });
 }
@@ -564,6 +597,7 @@ export function getMatchView(
       watchersOnline: number;
       capsGold: number;
       capsGray: number;
+      canPeek: boolean;
     }
   | { ok: false; error: string; status: number } {
   const row = loadMatch(matchId);
@@ -591,6 +625,13 @@ export function getMatchView(
 
   const peekLeft = side ? match.state.peekLeft[side] : 0;
   const peekCells = side && peekLeft > 0 ? [...(match.state.peekCells[side] ?? [])] : [];
+  const opponent: Side | null = side === "player" ? "cpu" : side === "cpu" ? "player" : null;
+  const canPeek =
+    !!side &&
+    row.status === "active" &&
+    peekLeft <= 0 &&
+    !!opponent &&
+    !!match.state.lastMove[opponent];
 
   // Captures from the full board (not fog) so the right tray stays accurate for players.
   const full = match.state.cells;
@@ -624,6 +665,7 @@ export function getMatchView(
     watchersOnline,
     capsGold,
     capsGray,
+    canPeek,
   };
 }
 
@@ -660,19 +702,17 @@ export function applySeatMove(input: {
     .run(input.matchId, seat.role, input.from, input.to, input.capture, moveN, nowIso());
 
   if (row.mode === "cpu" && !match.state.winner && match.state.turn === "cpu") {
-    const cpu = match.cpuMove();
-    if (cpu) {
-      const n2 = moveN + 1;
-      getDb()
-        .prepare(
-          `INSERT INTO cc_moves (match_id, seat_role, from_idx, to_idx, capture_idx, move_n, created_at)
-           VALUES (?, 'p2', ?, ?, ?, ?, ?)`,
-        )
-        .run(input.matchId, cpu.from, cpu.to, cpu.capture, n2, nowIso());
-      persist({ ...row, status: "active" }, match, n2);
-    } else {
-      persist({ ...row, status: "active" }, match, moveN);
+    const hops = match.cpuMove();
+    let n = moveN;
+    const insert = getDb().prepare(
+      `INSERT INTO cc_moves (match_id, seat_role, from_idx, to_idx, capture_idx, move_n, created_at)
+       VALUES (?, 'p2', ?, ?, ?, ?, ?)`,
+    );
+    for (const hop of hops) {
+      n += 1;
+      insert.run(input.matchId, hop.from, hop.to, hop.capture, n, nowIso());
     }
+    persist({ ...row, status: "active" }, match, n);
   } else {
     persist({ ...row, status: "active" }, match, moveN);
   }
