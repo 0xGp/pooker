@@ -258,7 +258,7 @@ docs/                     Judge docs + assets
 - [x] Encrypted board (`euint8`) + vision ACL + Peek fee on Sepolia
 - [x] Clear docs + diagrams + how-to assets
 - [x] Guest watch of active Computer / PvP (empty state when none)
-- [ ] Public demo URL (Vercel)
+- [x] Public demo URL (https://pooker-gamma.vercel.app)
 - [ ] ≤3 min **real-person** video (see [`docs/SUBMISSION.md`](docs/SUBMISSION.md))
 - [ ] X thread + form submit before **14 Dec 2026 AOE**
 
