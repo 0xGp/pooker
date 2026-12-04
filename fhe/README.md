@@ -21,14 +21,18 @@ npx hardhat test
 npx hardhat deploy --network sepolia
 ```
 
+**Live Sepolia:** `0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194` (see [`DEPLOYED_SEPOLIA.txt`](DEPLOYED_SEPOLIA.txt)) — includes payable `peekMoveTrail`.
+
 Then in `apps/web/.env.local`:
 
 ```bash
-NEXT_PUBLIC_POOKER_ADDRESS=0x...
+NEXT_PUBLIC_POOKER_ADDRESS=0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194
 NEXT_PUBLIC_SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com
 # optional override; default Sepolia preset:
 # NEXT_PUBLIC_ZAMA_RELAYER_URL=https://relayer.testnet.zama.org
 ```
+
+Helper redeploy script (after Hardhat compile into `.fhevm-deploy/`): [`scripts/deploy-pooker-sepolia.mjs`](scripts/deploy-pooker-sepolia.mjs)
 
 Install (already in web package):
 

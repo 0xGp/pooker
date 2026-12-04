@@ -13,7 +13,9 @@ Built by **[0xGp](https://github.com/0xGp)** for [Zama Season 5 · Confidential 
 
 > **Litmus:** if a public explorer showed every enemy piece, **Pooker would not exist.**
 
-Practice uses coins. Encrypted Peek pays **0.0005 Sepolia ETH**. Not mainnet money.
+Practice uses coins. Encrypted Peek pays **0.0005 Sepolia ETH** via payable `peekMoveTrail`. Not mainnet money.
+
+**Live demo:** [https://pooker-gamma.vercel.app](https://pooker-gamma.vercel.app)
 
 ---
 
@@ -35,7 +37,7 @@ Season 5 asks for games that **couldn’t exist** if state were fully public —
 ## What you play
 
 1. Open the app → **How to play** (5 visual steps).  
-2. Table cabinet opens on **1 · Wallet** (MetaMask vs system — signing explained), then **2 · Choose table**.  
+2. Table cabinet → pick a table. One **system wallet per device** (saved in the browser) handles encrypt / decrypt / Peek in the background — no MetaMask mid-game.  
 3. **Encrypted** tables (vs Computer / random / friend): the board **seals before** the play UI opens.  
 4. Tap **Gold** → glowing square. Jumps forced. Kings fly any diagonal. Turn banner sits **on top of the board** and highlights when it’s your turn.  
 5. Far **Gray** stays hidden until contact — or **Peek** their last move trail (yellow glow; they get notified).  
@@ -49,9 +51,9 @@ Season 5 asks for games that **couldn’t exist** if state were fully public —
 
 | Feature | What judges / players see |
 | --- | --- |
-| Cabinet tabs | Wallet first (sign vs background encrypt copy) → Choose table |
-| System wallet | Encrypt / decrypt in background — play stays smooth; Peek still one fee tx |
-| MetaMask | Multiple FHE signatures called out up front (seal, allow, Peek) |
+| Cabinet | Choose table · Wallet header copies address + Google Sepolia faucet when gas is low |
+| System wallet | One key per device in `localStorage` — encrypt / decrypt / Peek run in the background |
+| Gas sponsor | Server tops up low balances from `POOKER_DEPLOYER_PRIVATE_KEY` (`POST /api/pooker/gas`, ~0.02 ETH) |
 | Turn banner | Attached to the top of the board; pulsing green **Your turn** |
 | Captures tray | Right pane shows taken Gray / taken Gold piece chips |
 | Guest watch | Active cpu/pvp only · assemble anim · empty-state overlay |
@@ -192,7 +194,12 @@ flowchart TB
 | --- | --- |
 | Network | Ethereum Sepolia |
 | Address | [`0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194`](https://sepolia.etherscan.io/address/0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194) |
+| Peek | Payable `peekMoveTrail` · `PEEK_FEE` = **0.0005 ETH** (on this deploy) |
+| Deploy tx | [`0x2cace20c…`](https://sepolia.etherscan.io/tx/0x2cace20ccc584c59eafd430bbcea5c5ff1e59bf275c386c7741ee8d5dd822f0a) |
 | Record | [`fhe/DEPLOYED_SEPOLIA.txt`](fhe/DEPLOYED_SEPOLIA.txt) |
+| Demo | [https://pooker-gamma.vercel.app](https://pooker-gamma.vercel.app) |
+
+> Earlier Sepolia address `0x00B217…` is **retired** (no `peekMoveTrail` in that bytecode). Use `0x8e9ae2…` only.
 
 Env (see [`.env.example`](.env.example)):
 
@@ -201,8 +208,10 @@ NEXT_PUBLIC_POOKER_ADDRESS=0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194
 NEXT_PUBLIC_SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com
 # optional:
 # NEXT_PUBLIC_ZAMA_RELAYER_URL=https://relayer.testnet.zama.org
-# POOKER_DEPLOYER_PRIVATE_KEY=…   # server-only gas sponsor
+# POOKER_DEPLOYER_PRIVATE_KEY=…   # server-only gas sponsor + redeploys
 ```
+
+Redeploy notes: [`fhe/README.md`](fhe/README.md) · script [`fhe/scripts/deploy-pooker-sepolia.mjs`](fhe/scripts/deploy-pooker-sepolia.mjs)
 
 ---
 
