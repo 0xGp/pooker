@@ -221,27 +221,101 @@ export function disposePookerSdk(): void {
   sdkSingleton = null;
 }
 
-async function waitTx(hash: Hex): Promise<void> {
-  await getPookerPublicClient().waitForTransactionReceipt({ hash });
+/** Serialize all managed-wallet writes — parallel voidEncryptedMove was racing nonces. */
+let chainWriteTail: Promise<unknown> = Promise.resolve();
+
+function enqueueChainWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const run = chainWriteTail.then(fn, fn);
+  chainWriteTail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
-async function writeAndWait(
+function txErrorText(err: unknown): string {
+  if (err instanceof Error) return `${err.message}\n${err.stack ?? ""}`;
+  return String(err);
+}
+
+function isRetryableSendError(err: unknown): boolean {
+  const text = txErrorText(err);
+  return /replacement transaction underpriced|transaction underpriced|nonce too low|already known|fee cap less than block base fee|max fee per gas less than block base fee|timeout|timed out|429|502|503|ECONNRESET|ETIMEDOUT/i.test(
+    text,
+  );
+}
+
+/** Public RPCs often return ~2 wei tip — force a Sepolia-safe floor and bump on retries. */
+async function pookerFeeOverrides(attempt: number): Promise<{
+  maxFeePerGas: bigint;
+  maxPriorityFeePerGas: bigint;
+}> {
+  const client = getPookerPublicClient();
+  const block = await client.getBlock();
+  const base = block.baseFeePerGas ?? 1_000_000_000n;
+  const floorTip = 2_000_000_000n; // 2 gwei
+  let tip = floorTip;
+  try {
+    const est = await client.estimateFeesPerGas();
+    if (est.maxPriorityFeePerGas && est.maxPriorityFeePerGas > tip) tip = est.maxPriorityFeePerGas;
+  } catch {
+    // keep floor
+  }
+  const mult = 100n + BigInt(attempt) * 30n; // 1.0×, 1.3×, 1.6×…
+  tip = (tip * mult) / 100n;
+  const maxFee = (((base * 2n) + tip) * mult) / 100n;
+  return { maxFeePerGas: maxFee < tip ? tip : maxFee, maxPriorityFeePerGas: tip };
+}
+
+async function waitTx(hash: Hex): Promise<void> {
+  await getPookerPublicClient().waitForTransactionReceipt({ hash, timeout: 180_000 });
+}
+
+async function writeContractOnce(
   account: Address,
   functionName: string,
   args: readonly unknown[],
+  value: bigint | undefined,
+  attempt: number,
 ): Promise<Hex> {
-  if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
   const wallet = await getPookerWalletClient();
-  const hash = await wallet.writeContract({
+  const fees = await pookerFeeOverrides(attempt);
+  return wallet.writeContract({
     chain: sepolia,
     account: managedAccount ?? account,
     address: POOKER_ADDRESS as Address,
     abi: POOKER_ABI,
     functionName: functionName as "createSoloMatch",
     args: args as never,
+    ...(value !== undefined ? { value } : {}),
+    maxFeePerGas: fees.maxFeePerGas,
+    maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
   });
-  await waitTx(hash);
-  return hash;
+}
+
+async function writeAndWait(
+  account: Address,
+  functionName: string,
+  args: readonly unknown[],
+  value?: bigint,
+): Promise<Hex> {
+  if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
+  return enqueueChainWrite(async () => {
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const hash = await writeContractOnce(account, functionName, args, value, attempt);
+        await waitTx(hash);
+        return hash;
+      } catch (err) {
+        lastErr = err;
+        if (!isRetryableSendError(err) || attempt === 4) throw err;
+        console.warn(`[Pooker FHE] chain write retry ${attempt + 1}/5`, functionName, err);
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+      }
+    }
+    throw lastErr;
+  });
 }
 
 export async function readMatch(matchId: bigint) {
@@ -413,17 +487,7 @@ export async function peekMoveTrail(
 ): Promise<Hex> {
   if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
   console.log("[Pooker FHE] PEEK move trail", { matchId: matchId.toString(), cells, feeWei: feeWei.toString() });
-  const wallet = await getPookerWalletClient();
-  const hash = await wallet.writeContract({
-    chain: sepolia,
-    account: managedAccount ?? account,
-    address: POOKER_ADDRESS as Address,
-    abi: POOKER_ABI,
-    functionName: "peekMoveTrail",
-    args: [matchId, cells],
-    value: feeWei,
-  });
-  await getPookerPublicClient().waitForTransactionReceipt({ hash });
+  const hash = await writeAndWait(account, "peekMoveTrail", [matchId, cells], feeWei);
   console.log("[Pooker FHE] PEEK sealed", { tx: hash });
   return hash;
 }
@@ -463,11 +527,18 @@ export async function applyEncryptedMove(args: {
   return hash;
 }
 
-/** Fire-and-forget move seal — never blocks the board UI. */
+/** Fire-and-forget move seal — never blocks the board UI; hops stay ordered. */
+let moveSealTail: Promise<void> = Promise.resolve();
+
 export function queueEncryptedMove(args: Parameters<typeof applyEncryptedMove>[0]): void {
-  void applyEncryptedMove(args).catch((err) => {
-    console.warn("[Pooker FHE] background move encrypt failed", err);
-  });
+  moveSealTail = moveSealTail
+    .then(() => applyEncryptedMove(args))
+    .then(
+      () => undefined,
+      (err) => {
+        console.warn("[Pooker FHE] background move encrypt failed", err);
+      },
+    );
 }
 
 export async function decryptAllowedCells(
