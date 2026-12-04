@@ -11,6 +11,7 @@ import {
   createPublicClient,
   createWalletClient,
   custom,
+  decodeEventLog,
   getAddress,
   http,
   type Account,
@@ -26,8 +27,8 @@ import { NO_CAPTURE, POOKER_ABI } from "./pooker-abi";
 export const POOKER_ADDRESS = (process.env.NEXT_PUBLIC_POOKER_ADDRESS || "") as Address | "";
 export { NO_CAPTURE };
 
-/** One on-chain seal for the whole army when possible (faster UX). */
-const SEAL_CHUNK = 24;
+/** Chunk sealCells so each tx stays under FHEVM gas limits. */
+const SEAL_CHUNK = 8;
 const MANAGED_KEY = "pooker.managedKey.v1";
 
 /** Injected (MetaMask) or system-managed private key in this browser. */
@@ -267,9 +268,49 @@ async function pookerFeeOverrides(attempt: number): Promise<{
   return { maxFeePerGas: maxFee < tip ? tip : maxFee, maxPriorityFeePerGas: tip };
 }
 
-async function waitTx(hash: Hex): Promise<void> {
-  await getPookerPublicClient().waitForTransactionReceipt({ hash, timeout: 180_000 });
+async function waitTx(hash: Hex) {
+  const receipt = await getPookerPublicClient().waitForTransactionReceipt({
+    hash,
+    timeout: 180_000,
+  });
+  if (receipt.status !== "success") {
+    console.warn("[Pooker FHE] chain tx reverted", { hash, status: receipt.status, gasUsed: receipt.gasUsed.toString() });
+    throw new Error(`On-chain tx reverted (${hash.slice(0, 10)}…)`);
+  }
+  console.log("[Pooker FHE] chain tx ok", { hash, gasUsed: receipt.gasUsed.toString() });
+  return receipt;
 }
+
+function matchIdFromCreateReceipt(receipt: { logs: readonly { data: Hex; topics: readonly Hex[] }[] }): bigint | null {
+  for (const log of receipt.logs) {
+    try {
+      const parsed = decodeEventLog({
+        abi: POOKER_ABI,
+        data: log.data,
+        topics: log.topics as [Hex, ...Hex[]],
+      });
+      if (parsed.eventName === "MatchCreated") {
+        const id = (parsed.args as { matchId?: bigint }).matchId;
+        if (typeof id === "bigint") return id;
+      }
+    } catch {
+      // other contracts / noise
+    }
+  }
+  return null;
+}
+
+/** Public RPCs under-estimate FHEVM gas; floor avoids "gas required exceeds allowance". */
+const FHE_GAS_FLOOR: Record<string, bigint> = {
+  sealCells: 12_000_000n,
+  applyMove: 3_500_000n,
+  peekMoveTrail: 3_000_000n,
+  openVisionBatch: 2_500_000n,
+  markBoardSealed: 300_000n,
+  createSoloMatch: 500_000n,
+  createMatch: 500_000n,
+  joinMatch: 300_000n,
+};
 
 async function writeContractOnce(
   account: Address,
@@ -280,12 +321,21 @@ async function writeContractOnce(
 ): Promise<Hex> {
   const wallet = await getPookerWalletClient();
   const fees = await pookerFeeOverrides(attempt);
+  const gas = FHE_GAS_FLOOR[functionName] ?? 1_500_000n;
+  console.log("[Pooker FHE] chain write", {
+    functionName,
+    attempt,
+    gas: gas.toString(),
+    maxFeePerGas: fees.maxFeePerGas.toString(),
+    maxPriorityFeePerGas: fees.maxPriorityFeePerGas.toString(),
+  });
   const base = {
     chain: sepolia,
     account: managedAccount ?? account,
     address: POOKER_ADDRESS as Address,
     abi: POOKER_ABI,
     args: args as never,
+    gas,
     maxFeePerGas: fees.maxFeePerGas,
     maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
   } as const;
@@ -356,17 +406,32 @@ export async function readNextMatchId(): Promise<bigint> {
   }) as Promise<bigint>;
 }
 
-/** Create solo FHE match (vs Computer). Returns new match id. */
+/** Create solo FHE match (vs Computer). Returns new match id from the tx receipt. */
 export async function createSoloOnchainMatch(account: Address): Promise<bigint> {
-  const before = await readNextMatchId();
-  await writeAndWait(account, "createSoloMatch", []);
-  return before;
+  const hash = await writeAndWait(account, "createSoloMatch", []);
+  const receipt = await getPookerPublicClient().getTransactionReceipt({ hash });
+  const fromEvent = matchIdFromCreateReceipt(receipt);
+  if (fromEvent !== null) {
+    console.log("[Pooker FHE] createSoloMatch id", fromEvent.toString());
+    return fromEvent;
+  }
+  // Fallback only if the event was stripped — prefer next-1 after create.
+  const next = await readNextMatchId();
+  const fallback = next > 0n ? next - 1n : 0n;
+  console.warn("[Pooker FHE] MatchCreated missing; falling back to", fallback.toString());
+  return fallback;
 }
 
 export async function createOnchainMatch(account: Address): Promise<bigint> {
-  const before = await readNextMatchId();
-  await writeAndWait(account, "createMatch", []);
-  return before;
+  const hash = await writeAndWait(account, "createMatch", []);
+  const receipt = await getPookerPublicClient().getTransactionReceipt({ hash });
+  const fromEvent = matchIdFromCreateReceipt(receipt);
+  if (fromEvent !== null) {
+    console.log("[Pooker FHE] createMatch id", fromEvent.toString());
+    return fromEvent;
+  }
+  const next = await readNextMatchId();
+  return next > 0n ? next - 1n : 0n;
 }
 
 export async function joinOnchainMatch(account: Address, matchId: bigint): Promise<Hex> {
@@ -487,7 +552,22 @@ export async function peekBattleLine(account: Address, matchId: bigint): Promise
   return writeAndWait(account, "peekBattleLine", [matchId]);
 }
 
-/** Pay Sepolia PEEK_FEE and allow decrypt on last-move trail cells. */
+let peekMoveTrailDeployed: boolean | null = null;
+
+async function hasPeekMoveTrailOnchain(): Promise<boolean> {
+  if (peekMoveTrailDeployed !== null) return peekMoveTrailDeployed;
+  const code = await getPookerPublicClient().getBytecode({ address: POOKER_ADDRESS as Address });
+  // peekMoveTrail(uint256,uint8[]) selector 0x7d918c7d — missing on older Sepolia deploys.
+  peekMoveTrailDeployed = Boolean(code && code.toLowerCase().includes("7d918c7d"));
+  console.log("[Pooker FHE] peekMoveTrail deployed?", peekMoveTrailDeployed);
+  return peekMoveTrailDeployed;
+}
+
+/**
+ * Allow decrypt on last-move trail cells.
+ * New bytecode: payable peekMoveTrail + PEEK_FEE.
+ * Current Sepolia 0x00B217… still only has openVisionBatch / peekBattleLine — use openVisionBatch.
+ */
 export async function peekMoveTrail(
   account: Address,
   matchId: bigint,
@@ -509,8 +589,17 @@ export async function peekMoveTrail(
     feeWei: feeWei.toString(),
   });
   try {
-    const hash = await writeAndWait(account, "peekMoveTrail", [matchId, trail], feeWei);
-    console.log("[Pooker FHE] PEEK sealed", { tx: hash, trail });
+    const usePayable = await hasPeekMoveTrailOnchain();
+    if (usePayable) {
+      const hash = await writeAndWait(account, "peekMoveTrail", [matchId, trail], feeWei);
+      console.log("[Pooker FHE] PEEK sealed (payable)", { tx: hash, trail });
+      return hash;
+    }
+    console.warn(
+      "[Pooker FHE] Deployed contract has no peekMoveTrail — allowing trail via openVisionBatch (redeploy Pooker.sol to collect PEEK_FEE).",
+    );
+    const hash = await writeAndWait(account, "openVisionBatch", [matchId, trail]);
+    console.log("[Pooker FHE] PEEK sealed (openVisionBatch fallback)", { tx: hash, trail });
     return hash;
   } catch (err) {
     throw new Error(explainPeekRevert(err));
@@ -568,7 +657,9 @@ export function queueEncryptedMove(args: Parameters<typeof applyEncryptedMove>[0
 
 /** Wait until queued background applyMove seals finish (Peek needs those handles). */
 export async function flushPookerMoveSeals(): Promise<void> {
+  console.log("[Pooker FHE] waiting for background move seals…");
   await moveSealTail;
+  console.log("[Pooker FHE] background move seals idle");
 }
 
 const ZERO_HANDLE =
@@ -590,6 +681,12 @@ export async function preparePeekTrailCells(
     const handle = await readCellHandle(matchId, cell);
     if (handle && handle !== ZERO_HANDLE) ready.push(cell);
   }
+  console.log("[Pooker FHE] PEEK trail prepare", {
+    matchId: matchId.toString(),
+    requested: unique,
+    capped,
+    ready,
+  });
   return ready;
 }
 
