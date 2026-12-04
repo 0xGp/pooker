@@ -1130,23 +1130,36 @@ export function PookerConfidential() {
       if (!fheLive) setBank((b) => b - state.glimpseCost);
       setTick((t) => t + 1);
       setPainted(Array.from(match.visibleFor("player")));
-      if (fheLive && chainMatchId !== null && account) {
-        try {
-          await openVisionBatch(account, chainMatchId, cells);
-        } catch {
-          // peekMoveTrail already allows
-        }
-        const decrypted = await decryptAllowedCells(chainMatchId, cells);
-        setPainted((prev) => {
-          const next = [...(prev ?? Array.from(match.visibleFor("player")))];
-          for (const [i, v] of Object.entries(decrypted)) next[Number(i)] = v;
-          return next;
-        });
-      }
       const msg = notify || "Peek on — yellow glow on their last move.";
       setLog(msg);
       pushToast(msg, "ok");
       sfx.play("clear");
+      // Unlock the board now — Relayer decrypt paints trail cells in the background.
+      setBusy(false);
+
+      if (fheLive && chainMatchId !== null && account) {
+        const matchId = chainMatchId;
+        const peekCells = cells;
+        void (async () => {
+          try {
+            try {
+              await openVisionBatch(account, matchId, peekCells);
+            } catch {
+              // peekMoveTrail already allows
+            }
+            const decrypted = await decryptAllowedCells(matchId, peekCells);
+            setPainted((prev) => {
+              const next = [...(prev ?? Array.from(match.visibleFor("player")))];
+              for (const [i, v] of Object.entries(decrypted)) next[Number(i)] = v;
+              return next;
+            });
+            setLog("Peek decrypt ready · yellow trail cells opened.");
+          } catch (err) {
+            console.warn("[Pooker] background Peek decrypt failed", err);
+            pushToast("Peek fee landed — decrypt still syncing. You can keep playing.", "info");
+          }
+        })();
+      }
     } catch (e) {
       fail(e, "Peek failed");
     } finally {
