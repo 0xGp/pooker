@@ -280,16 +280,25 @@ async function writeContractOnce(
 ): Promise<Hex> {
   const wallet = await getPookerWalletClient();
   const fees = await pookerFeeOverrides(attempt);
-  return wallet.writeContract({
+  const base = {
     chain: sepolia,
     account: managedAccount ?? account,
     address: POOKER_ADDRESS as Address,
     abi: POOKER_ABI,
-    functionName: functionName as "createSoloMatch",
     args: args as never,
-    ...(value !== undefined ? { value } : {}),
     maxFeePerGas: fees.maxFeePerGas,
     maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+  } as const;
+  if (value !== undefined) {
+    return wallet.writeContract({
+      ...base,
+      functionName: functionName as "peekMoveTrail",
+      value,
+    });
+  }
+  return wallet.writeContract({
+    ...base,
+    functionName: functionName as "createSoloMatch",
   });
 }
 
