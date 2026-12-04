@@ -6,7 +6,6 @@ import { ciphercheck } from "@skill-arena/engine";
 import type { Address } from "viem";
 import { zeroAddress } from "viem";
 import {
-  connectPookerWallet,
   createOnchainMatch,
   createSoloOnchainMatch,
   decryptAllowedCells,
@@ -49,7 +48,7 @@ type Toast = { id: number; kind: ToastKind; text: string };
 
 type Phase = "lobby" | "waiting" | "sealing" | "play";
 type PlayKind = "practice" | "solo" | "open" | "friend" | "watch";
-type WalletKind = "none" | "injected" | "system";
+type WalletKind = "none" | "system";
 
 const HOW_STEPS = [
   {
@@ -132,8 +131,6 @@ export function PookerConfidential() {
   const [howOpen, setHowOpen] = useState(true);
   const [howStep, setHowStep] = useState(0);
   const [modesOpen, setModesOpen] = useState(false);
-  /** Cabinet tabs: wallet first, then choose table. */
-  const [modesTab, setModesTab] = useState<"wallet" | "table">("wallet");
   const [musicOn, setMusicOn] = useState(true);
   const [nowPlaying, setNowPlaying] = useState<PookerTrackInfo | null>(null);
   const [endSplashDismissed, setEndSplashDismissed] = useState(false);
@@ -162,17 +159,16 @@ export function PookerConfidential() {
   const [account, setAccount] = useState<Address | null>(null);
   const [walletKind, setWalletKind] = useState<WalletKind>("none");
 
-  const openModes = useCallback((tab?: "wallet" | "table") => {
-    setModesTab(tab ?? (account ? "table" : "wallet"));
+  const openModes = useCallback((_tab?: "wallet" | "table") => {
     setModesOpen(true);
-  }, [account]);
+  }, []);
   const [match, setMatch] = useState(() => ciphercheck.CiphercheckMatch.start());
   const [tick, setTick] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [bank, setBank] = useState(100);
   const [log, setLog] = useState(
     chainReady
-      ? "Connect wallet, then pick how you want to play on-chain."
+      ? "System wallet runs encrypt / decrypt in the background. Open the cabinet to play."
       : "Practice ready. Set NEXT_PUBLIC_POOKER_ADDRESS for on-chain.",
   );
   const [busy, setBusy] = useState(false);
@@ -304,10 +300,48 @@ export function PookerConfidential() {
       return null;
     }
     if (!account) {
-      setLog("Connect a wallet or let the system create one first.");
+      setLog("Preparing your system wallet…");
       return null;
     }
     return account;
+  };
+
+  /** Always use in-browser system wallet — no MetaMask popups mid-game. */
+  const ensureSystemWallet = async (): Promise<Address | null> => {
+    if (!chainReady) {
+      setLog("Deploy Pooker.sol and set NEXT_PUBLIC_POOKER_ADDRESS in .env.local");
+      return null;
+    }
+    if (account) return account;
+    try {
+      let addr: Address;
+      try {
+        const d = await registerDevice(`Pooker${Math.floor(Math.random() * 900 + 100)}`);
+        setDevice(d);
+        addr = await useSystemPookerWallet(d.privateKey as `0x${string}`);
+      } catch {
+        addr = await useSystemPookerWallet();
+      }
+      setAccount(addr);
+      setWalletKind("system");
+      try {
+        const [{ funded, balance }] = await Promise.all([
+          ensurePookerGasSponsored(addr),
+          warmPookerFhe().catch(() => undefined),
+        ]);
+        setLog(
+          funded
+            ? `System wallet ${shortAddr(addr)} ready with gas · ${balance} ETH.`
+            : `System wallet ${shortAddr(addr)} ready · ${balance ?? "balance ok"}.`,
+        );
+      } catch (gasErr) {
+        fail(gasErr, "Wallet ready, but gas top-up failed.");
+      }
+      return addr;
+    } catch (e) {
+      fail(e, "Could not create system wallet");
+      return null;
+    }
   };
 
   /** Silent Sepolia top-up from server deployer key (system wallets). */
@@ -433,66 +467,7 @@ export function PookerConfidential() {
     sfx.play(endSplash.kind === "win" ? "quad" : "over");
   }, [endSplash, watching, watchMatchId, liveMatchId, chainMatchId, sfx]);
 
-  const onConnect = async () => {
-    setBusy(true);
-    try {
-      const addr = await connectPookerWallet();
-      setAccount(addr);
-      setWalletKind("injected");
-      setLog(`Wallet ${shortAddr(addr)} · MetaMask · Sepolia. Choose a table.`);
-      pushToast(
-        "MetaMask: expect several signatures — encrypting the board, decrypting allowed cells, and again when you Peek.",
-        "warn",
-      );
-      if (modesOpen) setModesTab("table");
-      void warmPookerFhe();
-      sfx.play("start");
-    } catch (e) {
-      fail(e, "Connect failed");
-    } finally {
-      setBusy(false);
-    }
-  };
 
-  /** App creates + stores a wallet in this browser (no MetaMask), then silent gas top-up. */
-  const onSystemWallet = async () => {
-    setBusy(true);
-    try {
-      let addr: Address;
-      try {
-        const d = await registerDevice(`Pooker${Math.floor(Math.random() * 900 + 100)}`);
-        setDevice(d);
-        addr = await useSystemPookerWallet(d.privateKey as `0x${string}`);
-      } catch {
-        addr = await useSystemPookerWallet();
-      }
-      setAccount(addr);
-      setWalletKind("system");
-      setLog(`System wallet ${shortAddr(addr)} ready. Preparing gas…`);
-      try {
-        const [{ funded, balance }] = await Promise.all([
-          ensurePookerGasSponsored(addr),
-          warmPookerFhe().catch(() => undefined),
-        ]);
-        const msg = funded
-          ? `System wallet ${shortAddr(addr)} ready with gas · ${balance} ETH. Choose a table.`
-          : `System wallet ${shortAddr(addr)} ready · ${balance ?? "balance ok"}. Choose a table.`;
-        setLog(msg);
-        pushToast(
-          "System wallet: encryption / decrypt run in the background so play isn’t interrupted. On-chain Peek still sends one fee tx.",
-          "ok",
-        );
-        if (modesOpen) setModesTab("table");
-      } catch (gasErr) {
-        fail(gasErr, "Wallet ready, but gas top-up failed.");
-      }
-      sfx.play("start");
-    } catch (e) {
-      fail(e, "Could not create wallet");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const clearAssemble = useCallback(() => {
     if (assembleTimer.current != null) {
@@ -731,10 +706,13 @@ export function PookerConfidential() {
 
   /** Encrypted vs Computer — lock first, then reveal play UI already private. */
   const startSoloEncrypted = async () => {
-    const wallet = requireWallet();
-    if (!wallet) return;
-    cancelWait.current = true;
     setBusy(true);
+    const wallet = await ensureSystemWallet();
+    if (!wallet) {
+      setBusy(false);
+      return;
+    }
+    cancelWait.current = true;
     setModesOpen(false);
     setPlayKind("solo");
     setPhase("sealing");
@@ -742,7 +720,7 @@ export function PookerConfidential() {
     setSealPct(5);
     setSealProgress("Preparing wallet…");
     try {
-      await prepGas(wallet, walletKind);
+      await prepGas(wallet, "system");
       setSealPct(15);
       const m = ciphercheck.CiphercheckMatch.start();
       setMatch(m);
@@ -787,15 +765,18 @@ export function PookerConfidential() {
 
   /** Open table / random — createMatch, wait for anyone, then lock. */
   const startOpenTable = async () => {
-    const wallet = requireWallet();
-    if (!wallet) return;
-    cancelWait.current = false;
     setBusy(true);
+    const wallet = await ensureSystemWallet();
+    if (!wallet) {
+      setBusy(false);
+      return;
+    }
+    cancelWait.current = false;
     setPlayKind("open");
     setBoardPrivate(false);
     try {
       setPhase("sealing");
-      await prepGas(wallet, walletKind);
+      await prepGas(wallet, "system");
       setSealProgress("Opening on-chain table…");
       const m = ciphercheck.CiphercheckMatch.start();
       setMatch(m);
@@ -835,15 +816,18 @@ export function PookerConfidential() {
 
   /** Host a friend match — same as open table, clearer copy. */
   const startFriendHost = async () => {
-    const wallet = requireWallet();
-    if (!wallet) return;
-    cancelWait.current = false;
     setBusy(true);
+    const wallet = await ensureSystemWallet();
+    if (!wallet) {
+      setBusy(false);
+      return;
+    }
+    cancelWait.current = false;
     setPlayKind("friend");
     setBoardPrivate(false);
     try {
       setPhase("sealing");
-      await prepGas(wallet, walletKind);
+      await prepGas(wallet, "system");
       setSealProgress("Creating friend match…");
       const m = ciphercheck.CiphercheckMatch.start();
       setMatch(m);
@@ -882,21 +866,25 @@ export function PookerConfidential() {
   };
 
   const joinFriend = async () => {
-    const wallet = requireWallet();
-    if (!wallet) return;
+    setBusy(true);
+    const wallet = await ensureSystemWallet();
+    if (!wallet) {
+      setBusy(false);
+      return;
+    }
     const raw = joinInput.trim();
     if (!/^\d+$/.test(raw)) {
       setLog("Enter the match number your friend sent.");
+      setBusy(false);
       return;
     }
     const matchId = BigInt(raw);
     cancelWait.current = false;
-    setBusy(true);
     setPlayKind("friend");
     setBoardPrivate(false);
     try {
       setPhase("sealing");
-      await prepGas(wallet, walletKind);
+      await prepGas(wallet, "system");
       setSealProgress(`Joining match #${matchId}…`);
       await joinOnchainMatch(wallet, matchId);
       setChainMatchId(matchId);
@@ -1133,7 +1121,7 @@ export function PookerConfidential() {
     endSplashPlayed.current = null;
     setGalleryChat([]);
     openModes();
-    setLog(account ? `Wallet ${shortAddr(account)}. Pick encrypted play or practice.` : "Connect wallet to play on-chain.");
+    setLog(account ? `System wallet ${shortAddr(account)}. Pick a table.` : "Open the cabinet — encrypted play uses a system wallet in the background.");
   };
 
   const sendGallery = async () => {
@@ -1188,7 +1176,7 @@ export function PookerConfidential() {
             {fheLive && boardPrivate
               ? `Encrypted · match #${chainMatchId} · private`
               : account
-                ? `${shortAddr(account)} · ${walletKind === "system" ? "system wallet" : "wallet"}`
+                ? `${shortAddr(account)} · system wallet`
                 : "Hidden checkers · get close to see · pay to Peek"}
           </small>
         </div>
@@ -1326,10 +1314,10 @@ export function PookerConfidential() {
                   onClick={() => {
                     setHowOpen(false);
                     setHowStep(0);
-                    openModes("wallet");
+                    openModes();
                   }}
                 >
-                  Got it · set up wallet
+                  Got it · choose table
                 </button>
               )}
             </div>
@@ -1379,198 +1367,119 @@ export function PookerConfidential() {
             <div className="cc-modal__cabinet-bar" aria-hidden="true" />
             <p className="cc-modal__eyebrow">Table cabinet</p>
             <h2 id="cc-modes-title" className="cc-modal__title">
-              {modesTab === "wallet" ? "Set up how you sign" : "How do you want to play?"}
+              How do you want to play?
             </h2>
 
-            <div className="cc-cabinet-tabs" role="tablist" aria-label="Setup and table">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={modesTab === "wallet"}
-                className={`cc-cabinet-tab ${modesTab === "wallet" ? "is-on" : ""}`}
-                onClick={() => setModesTab("wallet")}
-              >
-                1 · Wallet
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={modesTab === "table"}
-                className={`cc-cabinet-tab ${modesTab === "table" ? "is-on" : ""}`}
-                onClick={() => setModesTab("table")}
-              >
-                2 · Choose table
-              </button>
-            </div>
+            <div className="cc-cabinet-panel" role="tabpanel">
+              <p className="cc-modal__lead">
+                Encrypted tables use a system wallet in this browser — encrypt and decrypt stay in the background, no
+                MetaMask popups mid-game.
+                {account ? ` Ready · ${shortAddr(account)}.` : " A wallet is created automatically when you start encrypted play."}
+              </p>
 
-            {modesTab === "wallet" ? (
-              <div className="cc-cabinet-panel" role="tabpanel">
-                <p className="cc-modal__lead">
-                  Encrypted tables need a wallet. Guests and Practice can skip this — jump to Choose table anytime.
-                </p>
+              <div className="cc-lock-grid cc-lock-grid--bird" role="group" aria-label="Play modes">
+                <button
+                  type="button"
+                  className="cc-lock-card cc-lock-card--watch"
+                  disabled={busy}
+                  onClick={() => void startWatchRandom()}
+                >
+                  <span className="cc-lock-card__tag">Bird’s-eye</span>
+                  <strong>
+                    <span aria-hidden="true">🐦 </span>Join as guest
+                  </strong>
+                  <span>Watch any active Computer or PvP table — both armies + gallery. Empty if none are live.</span>
+                </button>
+                <button
+                  type="button"
+                  className="cc-lock-card"
+                  disabled={busy || !chainReady}
+                  onClick={() => {
+                    setModesOpen(false);
+                    void startSoloEncrypted();
+                  }}
+                >
+                  <span className="cc-lock-card__tag">Encrypted</span>
+                  <strong>vs Computer</strong>
+                  <span>Lock all pieces in the background, then play vs Computer on-chain.</span>
+                </button>
+                <button
+                  type="button"
+                  className="cc-lock-card"
+                  disabled={busy || !chainReady}
+                  onClick={() => {
+                    setModesOpen(false);
+                    void startOpenTable();
+                  }}
+                >
+                  <span className="cc-lock-card__tag">Encrypted</span>
+                  <strong>Random table</strong>
+                  <span>Open a table. When someone joins, pieces encrypt and you play.</span>
+                </button>
+                <button
+                  type="button"
+                  className="cc-lock-card"
+                  disabled={busy || !chainReady}
+                  onClick={() => {
+                    setModesOpen(false);
+                    void startFriendHost();
+                  }}
+                >
+                  <span className="cc-lock-card__tag">Encrypted</span>
+                  <strong>Invite friend</strong>
+                  <span>Get a friend code. They join, then the board locks private.</span>
+                </button>
+                <button
+                  type="button"
+                  className="cc-lock-card cc-lock-card--soft"
+                  disabled={busy}
+                  onClick={() => {
+                    void startLocal();
+                  }}
+                >
+                  <span className="cc-lock-card__tag">Live</span>
+                  <strong>Practice</strong>
+                  <span>Live table guests can bird’s-eye — hidden pieces until contact or Peek.</span>
+                </button>
+              </div>
 
-                <div className="cc-wallet-cards" role="group" aria-label="Wallet options">
-                  <button
-                    type="button"
-                    className={`cc-wallet-card ${walletKind === "injected" ? "is-active" : ""}`}
-                    disabled={busy}
-                    onClick={() => void onConnect()}
-                  >
-                    <span className="cc-wallet-card__tag">MetaMask</span>
-                    <strong>{walletKind === "injected" && account ? "Connected" : "Connect wallet"}</strong>
-                    <span>
-                      You’ll sign more than once: seal the board, open allowed cells, and again when you Peek. Normal for
-                      FHE — keep the prompts.
-                    </span>
-                    {walletKind === "injected" && account ? (
-                      <em className="cc-wallet-card__status">{shortAddr(account)}</em>
-                    ) : null}
-                  </button>
-                  <button
-                    type="button"
-                    className={`cc-wallet-card ${walletKind === "system" ? "is-active" : ""}`}
-                    disabled={busy}
-                    onClick={() => void onSystemWallet()}
-                  >
-                    <span className="cc-wallet-card__tag">Smooth play</span>
-                    <strong>{walletKind === "system" && account ? "System wallet ready" : "Let system handle wallet"}</strong>
-                    <span>
-                      Encryption and decrypt run in the background so the board never waits on popups. On-chain Peek still
-                      sends one quiet Sepolia fee tx.
-                    </span>
-                    {walletKind === "system" && account ? (
-                      <em className="cc-wallet-card__status">{shortAddr(account)}</em>
-                    ) : null}
-                  </button>
-                </div>
-
-                <div className="cc-cabinet-foot">
-                  <button type="button" className="cc-btn" onClick={() => setModesOpen(false)}>
-                    Close
-                  </button>
+              <div className="cc-spell cc-spell--in-modal">
+                <strong>Join friend</strong>
+                <p>Paste the match number they sent. Board encrypts when the host locks it.</p>
+                <div className="cc-join-row">
+                  <input
+                    className="cc-join-input"
+                    inputMode="numeric"
+                    placeholder="Match #"
+                    value={joinInput}
+                    onChange={(e) => setJoinInput(e.target.value)}
+                    disabled={busy || !chainReady}
+                    aria-label="Friend match number"
+                  />
                   <button
                     type="button"
                     className="cc-btn cc-btn--spell"
-                    onClick={() => setModesTab("table")}
+                    disabled={busy || !chainReady}
+                    onClick={() => {
+                      setModesOpen(false);
+                      void joinFriend();
+                    }}
                   >
-                    {account ? "Continue · choose table" : "Skip · choose table"}
+                    Join encrypted
                   </button>
                 </div>
               </div>
-            ) : (
-              <div className="cc-cabinet-panel" role="tabpanel">
-                <p className="cc-modal__lead">
-                  Encrypted tables lock every piece before the board opens. Or join as a guest and bird’s-eye a live match.
-                  {!account && chainReady ? " Tip: connect a wallet on tab 1 for encrypted modes." : ""}
-                </p>
 
-                <div className="cc-lock-grid cc-lock-grid--bird" role="group" aria-label="Play modes">
-                  <button
-                    type="button"
-                    className="cc-lock-card cc-lock-card--watch"
-                    disabled={busy}
-                    onClick={() => void startWatchRandom()}
-                  >
-                    <span className="cc-lock-card__tag">Bird’s-eye</span>
-                    <strong>
-                      <span aria-hidden="true">🐦 </span>Join as guest
-                    </strong>
-                    <span>Watch any active Computer or PvP table — both armies + gallery. Empty if none are live.</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cc-lock-card"
-                    disabled={busy || !chainReady || !account}
-                    onClick={() => {
-                      setModesOpen(false);
-                      void startSoloEncrypted();
-                    }}
-                  >
-                    <span className="cc-lock-card__tag">Encrypted</span>
-                    <strong>vs Computer</strong>
-                    <span>Lock all pieces, then play vs Computer on-chain.</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cc-lock-card"
-                    disabled={busy || !chainReady || !account}
-                    onClick={() => {
-                      setModesOpen(false);
-                      void startOpenTable();
-                    }}
-                  >
-                    <span className="cc-lock-card__tag">Encrypted</span>
-                    <strong>Random table</strong>
-                    <span>Open a table. When someone joins, pieces encrypt and you play.</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cc-lock-card"
-                    disabled={busy || !chainReady || !account}
-                    onClick={() => {
-                      setModesOpen(false);
-                      void startFriendHost();
-                    }}
-                  >
-                    <span className="cc-lock-card__tag">Encrypted</span>
-                    <strong>Invite friend</strong>
-                    <span>Get a friend code. They join, then the board locks private.</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cc-lock-card cc-lock-card--soft"
-                    disabled={busy}
-                    onClick={() => {
-                      void startLocal();
-                    }}
-                  >
-                    <span className="cc-lock-card__tag">Live</span>
-                    <strong>Practice</strong>
-                    <span>Live table guests can bird’s-eye — hidden pieces until contact or Peek.</span>
-                  </button>
-                </div>
+              {!chainReady && (
+                <p className="cc-modal__lead">On-chain tables need NEXT_PUBLIC_POOKER_ADDRESS in your env.</p>
+              )}
 
-                <div className="cc-spell cc-spell--in-modal">
-                  <strong>Join friend</strong>
-                  <p>Paste the match number they sent. Board encrypts when the host locks it.</p>
-                  <div className="cc-join-row">
-                    <input
-                      className="cc-join-input"
-                      inputMode="numeric"
-                      placeholder="Match #"
-                      value={joinInput}
-                      onChange={(e) => setJoinInput(e.target.value)}
-                      disabled={busy || !chainReady || !account}
-                      aria-label="Friend match number"
-                    />
-                    <button
-                      type="button"
-                      className="cc-btn cc-btn--spell"
-                      disabled={busy || !chainReady || !account}
-                      onClick={() => {
-                        setModesOpen(false);
-                        void joinFriend();
-                      }}
-                    >
-                      Join encrypted
-                    </button>
-                  </div>
-                </div>
-
-                {!chainReady && (
-                  <p className="cc-modal__lead">On-chain tables need NEXT_PUBLIC_POOKER_ADDRESS in your env.</p>
-                )}
-
-                <div className="cc-cabinet-foot">
-                  <button type="button" className="cc-btn" onClick={() => setModesTab("wallet")}>
-                    Back · wallet
-                  </button>
-                  <button type="button" className="cc-btn" onClick={() => setModesOpen(false)}>
-                    Close
-                  </button>
-                </div>
+              <div className="cc-cabinet-foot">
+                <button type="button" className="cc-btn" onClick={() => setModesOpen(false)}>
+                  Close
+                </button>
               </div>
-            )}
+            </div>
           </div>
         </div>
       )}
@@ -1586,8 +1495,8 @@ export function PookerConfidential() {
                 <strong>Ready</strong>
                 <p>
                   {account
-                    ? `${shortAddr(account)} · ${walletKind === "system" ? "system wallet" : "MetaMask"} · open the cabinet to pick a table.`
-                    : "Open the cabinet: set up a wallet (or skip), then choose how you play."}
+                    ? `${shortAddr(account)} · system wallet · open the cabinet to pick a table.`
+                    : "Open the cabinet and pick a table. Encrypted play uses a system wallet in the background."}
                 </p>
               </div>
               <button
@@ -1647,9 +1556,7 @@ export function PookerConfidential() {
                   <strong>Peek last move</strong>
                   <p>
                     {fheLive
-                      ? walletKind === "injected"
-                        ? "Pay 0.0005 Sepolia ETH · MetaMask will ask you to sign the Peek fee (and may prompt again to open those cells)."
-                        : "Pay 0.0005 Sepolia ETH · system wallet sends the Peek fee in the background, then opens the yellow trail."
+                      ? "Pay 0.0005 Sepolia ETH · system wallet sends the Peek fee in the background, then opens the yellow trail."
                       : `Spend ${liveView?.glimpseCost ?? state.glimpseCost} coins to yellow-glow their last move trail for one turn.`}{" "}
                     They get notified.
                   </p>

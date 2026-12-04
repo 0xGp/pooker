@@ -12,13 +12,13 @@ export function humanError(err: unknown, fallback = "Something went wrong"): str
     return "You cancelled the wallet request.";
   }
   if (lower.includes("insufficient funds") || lower.includes("exceeds the balance")) {
-    return "Not enough Sepolia ETH for gas. Top up or use system wallet.";
+    return "Not enough Sepolia ETH for gas. Wait for the system wallet top-up, or fund the sponsor.";
   }
   if (lower.includes("network") && (lower.includes("changed") || lower.includes("mismatch"))) {
     return "Wrong network — switch to Sepolia.";
   }
   if (lower.includes("no browser wallet") || lower.includes("no ethereum")) {
-    return "No wallet found. Install MetaMask or use system wallet.";
+    return "No system wallet yet. Open the cabinet and start encrypted play to create one.";
   }
   if (lower.includes("pooker_deployer") || lower.includes("gas sponsor")) {
     return "Gas sponsor is not ready. Try again in a moment.";
