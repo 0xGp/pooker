@@ -13,9 +13,9 @@ import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 
 /** Minimum Sepolia ETH before we top up a system wallet. */
-const MIN_BALANCE = parseEther(process.env.POOKER_GAS_MIN_ETH || "0.008");
+const MIN_BALANCE = parseEther(process.env.POOKER_GAS_MIN_ETH || "0.005");
 /** How much the sponsor sends when topping up (covers seal + a few moves). */
-const TOPUP = parseEther(process.env.POOKER_GAS_TOPUP_ETH || "0.04");
+const TOPUP = parseEther(process.env.POOKER_GAS_TOPUP_ETH || "0.02");
 
 const lastTopUp = new Map<string, number>();
 const COOLDOWN_MS = 60_000;
@@ -78,7 +78,7 @@ export async function ensurePookerGas(toRaw: string): Promise<GasEnsureResult> {
 
   const account = privateKeyToAccount(key);
   const sponsorBal = await publicClient.getBalance({ address: account.address });
-  if (sponsorBal < TOPUP + parseEther("0.002")) {
+  if (sponsorBal < TOPUP + parseEther("0.001")) {
     return {
       ok: false,
       error: "Sponsor wallet is out of Sepolia ETH. Refill the deployer key.",

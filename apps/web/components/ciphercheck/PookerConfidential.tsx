@@ -370,7 +370,7 @@ export function PookerConfidential() {
             ? `Device wallet ${shortAddr(addr)} topped up · ${balance} ETH.`
             : `Device wallet ${shortAddr(addr)} · ${balance ?? "balance ok"} ETH.`,
         );
-        const low = balance != null && Number(balance) < 0.008;
+        const low = balance != null && Number(balance) < 0.005;
         if (low) {
           setWalletModalOpen(true);
           pushToast("Low Sepolia ETH — fund this device wallet to encrypt.", "warn");
@@ -397,7 +397,7 @@ export function PookerConfidential() {
       setWalletBalance(balance ?? null);
       if (funded) {
         setLog(`Wallet ready · balance ${balance ?? "ok"} ETH. Starting encrypted match…`);
-      } else if (balance != null && Number(balance) < 0.008) {
+      } else if (balance != null && Number(balance) < 0.005) {
         setWalletModalOpen(true);
         throw new Error("Not enough Sepolia ETH for gas. Fund your device wallet.");
       }
