@@ -16,7 +16,7 @@
 
 | Item | Value |
 | --- | --- |
-| Contract | `0x00B2171C381393C53f241bD6F45925D42614aC00` (see `fhe/DEPLOYED_SEPOLIA.txt`) |
+| Contract | `0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194` (see `fhe/DEPLOYED_SEPOLIA.txt`) |
 | Repo | https://github.com/0xGp/pooker |
 | Docs | `docs/POOKER.md`, `docs/RESEARCH.md`, `docs/FRONTEND.md` |
 | How-to stills | `docs/assets/howto/` (for slides / B-roll only — **not** the submission video) |
@@ -64,7 +64,7 @@ Stop at **3:00**. Do not explain other games.
 - One-liner: Fog-of-war checkers — Peek the last move trail; far army stays encrypted on Zama FHEVM.  
 - Demo URL: `https://pooker-gamma.vercel.app`  
 - Repo: `https://github.com/0xGp/pooker`  
-- Contract (Sepolia): `0x00B2171C381393C53f241bD6F45925D42614aC00`  
+- Contract (Sepolia): `0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194`  
 - Video: YouTube / Loom / Drive link (public)  
 - X post: thread with demo GIF + litmus line + links  
 
@@ -82,7 +82,7 @@ Litmus: if the explorer showed every Gray piece, there is no game.
 Set on the host (Production):
 
 ```bash
-NEXT_PUBLIC_POOKER_ADDRESS=0x00B2171C381393C53f241bD6F45925D42614aC00
+NEXT_PUBLIC_POOKER_ADDRESS=0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194
 NEXT_PUBLIC_SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com
 POOKER_DEPLOYER_PRIVATE_KEY=…   # server-only gas sponsor — keep private
 ```

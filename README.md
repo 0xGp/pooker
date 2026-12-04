@@ -4,8 +4,8 @@
 
 Built by **[0xGp](https://github.com/0xGp)** for [Zama Season 5 · Confidential Gaming](https://www.zama.org/post/zama-developer-program-mainnet-season-5-confidential-gaming).
 
-[![Network](https://img.shields.io/badge/Network-Ethereum_Sepolia-blue)](https://sepolia.etherscan.io/address/0x00B2171C381393C53f241bD6F45925D42614aC00)
-[![Contract](https://img.shields.io/badge/Pooker.sol-0x00B217…aC00-gold)](https://sepolia.etherscan.io/address/0x00B2171C381393C53f241bD6F45925D42614aC00)
+[![Network](https://img.shields.io/badge/Network-Ethereum_Sepolia-blue)](https://sepolia.etherscan.io/address/0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194)
+[![Contract](https://img.shields.io/badge/Pooker.sol-0x8e9ae2…b194-gold)](https://sepolia.etherscan.io/address/0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194)
 [![FHE](https://img.shields.io/badge/FHE-Zama_FHEVM-black)](https://docs.zama.org/protocol)
 [![Stack](https://img.shields.io/badge/App-Next.js_+_SQLite-informational)](#architecture)
 
@@ -191,13 +191,13 @@ flowchart TB
 | | |
 | --- | --- |
 | Network | Ethereum Sepolia |
-| Address | [`0x00B2171C381393C53f241bD6F45925D42614aC00`](https://sepolia.etherscan.io/address/0x00B2171C381393C53f241bD6F45925D42614aC00) |
+| Address | [`0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194`](https://sepolia.etherscan.io/address/0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194) |
 | Record | [`fhe/DEPLOYED_SEPOLIA.txt`](fhe/DEPLOYED_SEPOLIA.txt) |
 
 Env (see [`.env.example`](.env.example)):
 
 ```bash
-NEXT_PUBLIC_POOKER_ADDRESS=0x00B2171C381393C53f241bD6F45925D42614aC00
+NEXT_PUBLIC_POOKER_ADDRESS=0x8e9ae2f4b53c14b2c2ed3513b9fd8d71b33fb194
 NEXT_PUBLIC_SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com
 # optional:
 # NEXT_PUBLIC_ZAMA_RELAYER_URL=https://relayer.testnet.zama.org

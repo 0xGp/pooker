@@ -33,3 +33,6 @@ apps/web/data/
 
 .tmp-video-venv/
 docs/assets/howto/demo3m/
+
+# Local Zama hardhat deploy scratch (not part of the app monorepo)
+.fhevm-deploy/
