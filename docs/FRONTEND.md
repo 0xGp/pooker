@@ -6,7 +6,7 @@ Styles: `ciphercheck.css` · FHE client: `apps/web/lib/pooker-fhe.ts`
 ## Landing
 
 1. **How to play** step carousel (1–5) with a visual each step: board shot → move glow demo → lock boxes → Peek yellow shot → win.  
-2. Table **cabinet** rises with tabs: **1 · Wallet** (MetaMask multi-sign copy vs system background encrypt) → **2 · Choose table**.  
+2. Table **cabinet** opens on **Choose table**. Encrypted modes use a **system wallet** only (encrypt / decrypt / Peek fee in the background — no MetaMask mid-game).  
 3. During play: turn banner on top of the board, **Captures** right pane, optional **Audius** bed music (`lib/pooker-music.ts`).  
 4. Match end: CRT win / defeat splash over the board (`/pooker/win.jpg`, `/pooker/lose.jpg`) — also on bird’s-eye when Gold or Gray wins.
 
