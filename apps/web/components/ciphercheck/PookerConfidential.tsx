@@ -1109,13 +1109,28 @@ export function PookerConfidential() {
         return;
       }
 
+      // Preview trail without spending Peek yet — on-chain must succeed first when FHE is live.
+      const other = "cpu" as const;
+      const trailPreview =
+        (match.state.lastTrail?.[other]?.length
+          ? [...match.state.lastTrail[other]!]
+          : match.state.lastMove[other]
+            ? ciphercheck.moveTrailCells(match.state.lastMove[other]!)
+            : []) ?? [];
+      if (trailPreview.length === 0) {
+        throw new Error("No opponent move to Peek yet — wait for them to move first.");
+      }
+
+      if (fheLive && chainMatchId !== null && account) {
+        setLog("Paying Sepolia Peek fee · opening last-move cells…");
+        await peekMoveTrail(account, chainMatchId, trailPreview, state.peekFeeWei);
+      }
+
       const { notify, cells } = match.castGlimpse("player");
       if (!fheLive) setBank((b) => b - state.glimpseCost);
       setTick((t) => t + 1);
       setPainted(Array.from(match.visibleFor("player")));
       if (fheLive && chainMatchId !== null && account) {
-        setLog("Paying Sepolia Peek fee · opening last-move cells…");
-        await peekMoveTrail(account, chainMatchId, cells, state.peekFeeWei);
         try {
           await openVisionBatch(account, chainMatchId, cells);
         } catch {

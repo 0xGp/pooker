@@ -495,10 +495,26 @@ export async function peekMoveTrail(
   feeWei: bigint,
 ): Promise<Hex> {
   if (!pookerConfigured()) throw new Error("Set NEXT_PUBLIC_POOKER_ADDRESS");
-  console.log("[Pooker FHE] PEEK move trail", { matchId: matchId.toString(), cells, feeWei: feeWei.toString() });
-  const hash = await writeAndWait(account, "peekMoveTrail", [matchId, cells], feeWei);
-  console.log("[Pooker FHE] PEEK sealed", { tx: hash });
-  return hash;
+  await flushPookerMoveSeals();
+  const trail = await preparePeekTrailCells(matchId, cells);
+  if (trail.length === 0) {
+    throw new Error(
+      "Peek waiting on move encrypt — last-move squares are not on-chain yet. Wait a few seconds and Peek again.",
+    );
+  }
+  console.log("[Pooker FHE] PEEK move trail", {
+    matchId: matchId.toString(),
+    requested: cells,
+    trail,
+    feeWei: feeWei.toString(),
+  });
+  try {
+    const hash = await writeAndWait(account, "peekMoveTrail", [matchId, trail], feeWei);
+    console.log("[Pooker FHE] PEEK sealed", { tx: hash, trail });
+    return hash;
+  } catch (err) {
+    throw new Error(explainPeekRevert(err));
+  }
 }
 
 export async function applyEncryptedMove(args: {
@@ -548,6 +564,46 @@ export function queueEncryptedMove(args: Parameters<typeof applyEncryptedMove>[0
         console.warn("[Pooker FHE] background move encrypt failed", err);
       },
     );
+}
+
+/** Wait until queued background applyMove seals finish (Peek needs those handles). */
+export async function flushPookerMoveSeals(): Promise<void> {
+  await moveSealTail;
+}
+
+const ZERO_HANDLE =
+  "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex;
+
+/**
+ * Contract peekMoveTrail allows 1–3 cells and FHE.allow reverts on never-sealed empties.
+ * Keep ≤3 cells that already have on-chain handles (usually after applyMove landed).
+ */
+export async function preparePeekTrailCells(
+  matchId: bigint,
+  cells: number[],
+): Promise<number[]> {
+  const unique = [...new Set(cells.filter((c) => c >= 0 && c < 64))];
+  // Prefer the latest hop squares when a multi-jump trail exceeds the on-chain max.
+  const capped = unique.length <= 3 ? unique : unique.slice(-3);
+  const ready: number[] = [];
+  for (const cell of capped) {
+    const handle = await readCellHandle(matchId, cell);
+    if (handle && handle !== ZERO_HANDLE) ready.push(cell);
+  }
+  return ready;
+}
+
+export function explainPeekRevert(err: unknown): string {
+  const text = txErrorText(err);
+  if (/unsealed/i.test(text)) return "Board is not sealed on-chain yet.";
+  if (/\bfee\b/i.test(text)) return "Peek needs at least 0.0005 Sepolia ETH attached.";
+  if (/\blen\b/i.test(text)) return "Peek trail must be 1–3 cells (multi-jumps are capped on-chain).";
+  if (/\bseat\b/i.test(text)) return "This wallet is not seated in that match.";
+  if (/\bcell\b/i.test(text)) return "Peek cell index out of range.";
+  if (/FHE\.allow|allow\(|execution reverted|reverted/i.test(text)) {
+    return "Peek reverted — usually the move encrypt is still syncing, or a trail square was never sealed. Wait for background encrypt, then try again.";
+  }
+  return err instanceof Error ? err.message.split("\n")[0]! : String(err);
 }
 
 export async function decryptAllowedCells(
