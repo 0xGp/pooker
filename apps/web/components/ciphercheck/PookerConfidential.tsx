@@ -18,7 +18,9 @@ import {
   pookerConfigured,
   queueEncryptedMove,
   readMatch,
+  readPookerWalletBalance,
   restoreManagedPookerWallet,
+  SEPOLIA_FAUCET_GOOGLE,
   submitSealedBatches,
   useSystemPookerWallet,
   visionCellIndexes,
@@ -158,10 +160,49 @@ export function PookerConfidential() {
   const [playKind, setPlayKind] = useState<PlayKind>("practice");
   const [account, setAccount] = useState<Address | null>(null);
   const [walletKind, setWalletKind] = useState<WalletKind>("none");
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [walletBalance, setWalletBalance] = useState<string | null>(null);
+  const [walletBusy, setWalletBusy] = useState(false);
+  const [copiedField, setCopiedField] = useState<"address" | null>(null);
 
   const openModes = useCallback((_tab?: "wallet" | "table") => {
     setModesOpen(true);
   }, []);
+
+  const refreshWalletBalance = useCallback(async (addr?: Address | null) => {
+    const a = addr ?? account;
+    if (!a) {
+      setWalletBalance(null);
+      return;
+    }
+    try {
+      const bal = await readPookerWalletBalance(a);
+      setWalletBalance(bal);
+    } catch {
+      /* keep last */
+    }
+  }, [account]);
+
+  const openWalletModal = useCallback(async () => {
+    setWalletModalOpen(true);
+    const addr = account ?? restoreManagedPookerWallet();
+    if (addr) {
+      setAccount(addr);
+      setWalletKind("system");
+      await refreshWalletBalance(addr);
+    }
+  }, [account, refreshWalletBalance]);
+
+  const copyAddress = useCallback(async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField("address");
+      window.setTimeout(() => setCopiedField(null), 1800);
+      pushToast("Wallet address copied.", "ok");
+    } catch {
+      pushToast("Could not copy — select the address manually.", "warn");
+    }
+  }, [pushToast]);
   const [match, setMatch] = useState(() => ciphercheck.CiphercheckMatch.start());
   const [tick, setTick] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
@@ -306,40 +347,42 @@ export function PookerConfidential() {
     return account;
   };
 
-  /** Always use in-browser system wallet — no MetaMask popups mid-game. */
+  /**
+   * One system wallet per device (localStorage). Only creates on first open of this browser.
+   * No MetaMask — encrypt/decrypt stay in the background.
+   */
   const ensureSystemWallet = async (): Promise<Address | null> => {
     if (!chainReady) {
       setLog("Deploy Pooker.sol and set NEXT_PUBLIC_POOKER_ADDRESS in .env.local");
       return null;
     }
-    if (account) return account;
     try {
-      let addr: Address;
-      try {
-        const d = await registerDevice(`Pooker${Math.floor(Math.random() * 900 + 100)}`);
-        setDevice(d);
-        addr = await useSystemPookerWallet(d.privateKey as `0x${string}`);
-      } catch {
-        addr = await useSystemPookerWallet();
-      }
+      const restored = account ?? restoreManagedPookerWallet();
+      const addr = restored ?? (await useSystemPookerWallet());
       setAccount(addr);
       setWalletKind("system");
+      void warmPookerFhe().catch(() => undefined);
       try {
-        const [{ funded, balance }] = await Promise.all([
-          ensurePookerGasSponsored(addr),
-          warmPookerFhe().catch(() => undefined),
-        ]);
+        const { funded, balance } = await ensurePookerGasSponsored(addr);
+        setWalletBalance(balance ?? null);
         setLog(
           funded
-            ? `System wallet ${shortAddr(addr)} ready with gas · ${balance} ETH.`
-            : `System wallet ${shortAddr(addr)} ready · ${balance ?? "balance ok"}.`,
+            ? `Device wallet ${shortAddr(addr)} topped up · ${balance} ETH.`
+            : `Device wallet ${shortAddr(addr)} · ${balance ?? "balance ok"} ETH.`,
         );
+        const low = balance != null && Number(balance) < 0.008;
+        if (low) {
+          setWalletModalOpen(true);
+          pushToast("Low Sepolia ETH — fund this device wallet to encrypt.", "warn");
+        }
       } catch (gasErr) {
-        fail(gasErr, "Wallet ready, but gas top-up failed.");
+        await refreshWalletBalance(addr);
+        setWalletModalOpen(true);
+        fail(gasErr, "Sponsor dry — fund your device wallet with Sepolia ETH.");
       }
       return addr;
     } catch (e) {
-      fail(e, "Could not create system wallet");
+      fail(e, "Could not open device wallet");
       return null;
     }
   };
@@ -349,9 +392,19 @@ export function PookerConfidential() {
     if (kind !== "system") return;
     setSealProgress("Preparing wallet…");
     setLog("Preparing your wallet for on-chain play…");
-    const { funded, balance } = await ensurePookerGasSponsored(wallet);
-    if (funded) {
-      setLog(`Wallet ready · balance ${balance ?? "ok"} ETH. Starting encrypted match…`);
+    try {
+      const { funded, balance } = await ensurePookerGasSponsored(wallet);
+      setWalletBalance(balance ?? null);
+      if (funded) {
+        setLog(`Wallet ready · balance ${balance ?? "ok"} ETH. Starting encrypted match…`);
+      } else if (balance != null && Number(balance) < 0.008) {
+        setWalletModalOpen(true);
+        throw new Error("Not enough Sepolia ETH for gas. Fund your device wallet.");
+      }
+    } catch (e) {
+      await refreshWalletBalance(wallet);
+      setWalletModalOpen(true);
+      throw e;
     }
   };
 
@@ -420,18 +473,9 @@ export function PookerConfidential() {
     if (restored) {
       setAccount(restored);
       setWalletKind("system");
-      setLog(`System wallet ${shortAddr(restored)} ready.`);
+      setLog(`Device wallet ${shortAddr(restored)} ready on this browser.`);
       void warmPookerFhe().catch(() => undefined);
-      return;
-    }
-    const device = loadDevice();
-    if (device?.privateKey?.startsWith("0x")) {
-      void useSystemPookerWallet(device.privateKey as `0x${string}`).then((addr) => {
-        setAccount(addr);
-        setWalletKind("system");
-        setLog(`System wallet ${shortAddr(addr)} ready from your device.`);
-        void warmPookerFhe().catch(() => undefined);
-      });
+      void readPookerWalletBalance(restored).then(setWalletBalance).catch(() => undefined);
     }
   }, []);
 
@@ -1176,12 +1220,27 @@ export function PookerConfidential() {
             {fheLive && boardPrivate
               ? `Encrypted · match #${chainMatchId} · private`
               : account
-                ? `${shortAddr(account)} · system wallet`
+                ? `${shortAddr(account)} · this device`
                 : "Hidden checkers · get close to see · pay to Peek"}
           </small>
         </div>
         <div className="cc-header__actions">
           <div className="cc-header__stats">
+            <button
+              type="button"
+              className={`cc-pill cc-pill--wallet ${account ? "is-ready" : ""}`}
+              onClick={() => void openWalletModal()}
+              title="Device wallet · copy address · fund Sepolia"
+            >
+              <strong>{account ? shortAddr(account) : "Wallet"}</strong>
+              <span>
+                {account
+                  ? walletBalance != null
+                    ? `${Number(walletBalance).toFixed(4)} ETH`
+                    : "device"
+                  : "tap to open"}
+              </span>
+            </button>
             <div className="cc-pill">
               <strong>{bank}</strong>
               <span>coins</span>
@@ -1237,6 +1296,104 @@ export function PookerConfidential() {
         <p className="cc-now-playing" role="status">
           Now playing · {nowPlaying.title} — {nowPlaying.artist}
         </p>
+      )}
+
+      {walletModalOpen && (
+        <div
+          className="cc-modal cc-modal--rise"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cc-wallet-fund-title"
+          onClick={() => setWalletModalOpen(false)}
+        >
+          <div className="cc-modal__cabinet cc-modal__cabinet--wallet" onClick={(e) => e.stopPropagation()}>
+            <div className="cc-modal__cabinet-bar" aria-hidden="true" />
+            <p className="cc-modal__eyebrow">This device</p>
+            <h2 id="cc-wallet-fund-title" className="cc-modal__title">
+              Fund your wallet
+            </h2>
+            <p className="cc-modal__lead">
+              One Sepolia wallet is saved on this browser. We only create a new one on a new device. Copy the address,
+              get free test ETH from Google’s faucet, then encrypt play can run in the background.
+            </p>
+
+            {account ? (
+              <div className="cc-fund-box">
+                <div className="cc-fund-row">
+                  <span className="cc-fund-label">Address</span>
+                  <code className="cc-fund-addr">{account}</code>
+                  <button type="button" className="cc-btn cc-btn--spell" onClick={() => void copyAddress(account)}>
+                    {copiedField === "address" ? "Copied" : "Copy"}
+                  </button>
+                </div>
+                <div className="cc-fund-row">
+                  <span className="cc-fund-label">Balance</span>
+                  <strong>{walletBalance != null ? `${walletBalance} ETH` : "…"}</strong>
+                  <button
+                    type="button"
+                    className="cc-btn"
+                    disabled={walletBusy}
+                    onClick={() => {
+                      setWalletBusy(true);
+                      void refreshWalletBalance(account).finally(() => setWalletBusy(false));
+                    }}
+                  >
+                    Refresh
+                  </button>
+                </div>
+                {device?.deviceId ? (
+                  <div className="cc-fund-row">
+                    <span className="cc-fund-label">Device id</span>
+                    <code className="cc-fund-addr">{device.deviceId}</code>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <p className="cc-modal__lead">No wallet yet — start encrypted play once and we’ll create one for this device.</p>
+            )}
+
+            <ol className="cc-fund-steps">
+              <li>Copy the address above.</li>
+              <li>
+                Open{" "}
+                <a href={SEPOLIA_FAUCET_GOOGLE} target="_blank" rel="noreferrer">
+                  Google Cloud Sepolia faucet
+                </a>
+                .
+              </li>
+              <li>Paste your address · request Sepolia ETH · wait for the tx.</li>
+              <li>Come back here · Refresh · then start Encrypted vs Computer.</li>
+            </ol>
+
+            <p className="cc-modal__lead">
+              Need ~0.01+ ETH for seal gas. On-chain Peek also costs 0.0005 ETH. Practice mode does not need Sepolia.
+            </p>
+
+            <div className="cc-cabinet-foot">
+              <button type="button" className="cc-btn" onClick={() => setWalletModalOpen(false)}>
+                Close
+              </button>
+              <a className="cc-btn cc-btn--spell" href={SEPOLIA_FAUCET_GOOGLE} target="_blank" rel="noreferrer">
+                Open Google faucet
+              </a>
+              {!account ? (
+                <button
+                  type="button"
+                  className="cc-btn cc-btn--spell"
+                  disabled={walletBusy || !chainReady}
+                  onClick={() => {
+                    setWalletBusy(true);
+                    void ensureSystemWallet()
+                      .then((a) => a && refreshWalletBalance(a))
+                      .finally(() => setWalletBusy(false));
+                  }}
+                >
+                  Create device wallet
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
       )}
 
       {howOpen && (
@@ -1372,9 +1529,10 @@ export function PookerConfidential() {
 
             <div className="cc-cabinet-panel" role="tabpanel">
               <p className="cc-modal__lead">
-                Encrypted tables use a system wallet in this browser — encrypt and decrypt stay in the background, no
-                MetaMask popups mid-game.
-                {account ? ` Ready · ${shortAddr(account)}.` : " A wallet is created automatically when you start encrypted play."}
+                Encrypted tables use one wallet per device (saved in this browser). Encrypt stays in the background.
+                {account
+                  ? ` Ready · ${shortAddr(account)}.`
+                  : " First encrypted play creates your device wallet — tap Wallet in the header to copy & fund it."}
               </p>
 
               <div className="cc-lock-grid cc-lock-grid--bird" role="group" aria-label="Play modes">
@@ -1495,8 +1653,8 @@ export function PookerConfidential() {
                 <strong>Ready</strong>
                 <p>
                   {account
-                    ? `${shortAddr(account)} · system wallet · open the cabinet to pick a table.`
-                    : "Open the cabinet and pick a table. Encrypted play uses a system wallet in the background."}
+                    ? `${shortAddr(account)} · this device · open the cabinet (tap Wallet to fund Sepolia).`
+                    : "Open the cabinet and pick a table. Tap Wallet anytime to copy your address and fund via Google faucet."}
                 </p>
               </div>
               <button

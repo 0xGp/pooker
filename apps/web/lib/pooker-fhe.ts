@@ -167,12 +167,38 @@ export async function connectPookerWallet(): Promise<Address> {
   return getAddress(accounts[0]);
 }
 
-/** Let the app create + keep a Sepolia wallet in this browser (no MetaMask). */
-export async function useSystemPookerWallet(privateKey?: Hex): Promise<Address> {
+/**
+ * One system wallet per browser/device (localStorage).
+ * Reuses the stored key unless `forceNew` — never mint a new wallet on every open.
+ */
+export async function useSystemPookerWallet(
+  privateKey?: Hex,
+  opts?: { forceNew?: boolean },
+): Promise<Address> {
+  if (!opts?.forceNew) {
+    const existing = restoreManagedPookerWallet();
+    if (existing) return existing;
+  }
   const { generatePrivateKey } = await import("viem/accounts");
   const pk = privateKey ?? generatePrivateKey();
   return setManagedPookerWallet(pk);
 }
+
+export function getManagedPookerAddress(): Address | null {
+  if (managedAccount) return managedAccount.address;
+  const restored = restoreManagedPookerWallet();
+  return restored;
+}
+
+/** Live Sepolia ETH balance for the system wallet (for fund UI). */
+export async function readPookerWalletBalance(address: Address): Promise<string> {
+  const bal = await getPookerPublicClient().getBalance({ address });
+  const { formatEther } = await import("viem");
+  return formatEther(bal);
+}
+
+export const SEPOLIA_FAUCET_GOOGLE =
+  "https://cloud.google.com/application/web3/faucet/ethereum/sepolia";
 
 let sdkSingleton: ZamaSDK | null = null;
 

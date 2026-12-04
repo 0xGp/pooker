@@ -1,9 +1,9 @@
 const DEVICE_KEY = "cc.device.v1";
 
-/** Per-tab storage so multiple browser tabs can be different seats while testing. */
+/** One device identity per browser (survives reload). New device = new browser/profile. */
 function store(): Storage {
   if (typeof window === "undefined") throw new Error("No window");
-  return window.sessionStorage;
+  return window.localStorage;
 }
 
 export type DeviceSession = {
